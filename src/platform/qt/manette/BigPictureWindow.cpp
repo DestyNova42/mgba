@@ -108,7 +108,7 @@ QColor SURFACE(23, 20, 43);
 QColor SURFACE_DEEP(18, 15, 36);
 QColor RAISED(34, 29, 61);
 QColor LINE(46, 40, 80);
-QColor TEXT(244, 241, 255);
+QColor TEXT_MAIN(244, 241, 255);
 QColor TEXT_SOFT(185, 178, 214);
 QColor TEXT_DIM(141, 133, 179);
 QColor ACCENT(139, 108, 255);
@@ -451,7 +451,7 @@ BigPictureWindow::BigPictureWindow(QWidget* parent) : QWidget(parent)
     font.setPixelSize(int(r.height() * 0.34));
     font.setWeight(QFont::DemiBold);
     p.setFont(font);
-    p.setPen(TEXT);
+    p.setPen(TEXT_MAIN);
     p.drawText(r.adjusted(r.height(), 0, -20, 0), Qt::AlignVCenter, m_notify_text);
   });
 
@@ -505,7 +505,7 @@ void BigPictureWindow::ApplyTheme()
   SURFACE_DEEP = pal.deep;
   RAISED = pal.raised;
   LINE = pal.line;
-  TEXT = pal.text;
+  TEXT_MAIN = pal.text;
   TEXT_SOFT = pal.soft;
   TEXT_DIM = pal.dim;
   ACCENT = pal.accent;
@@ -1892,7 +1892,7 @@ std::pair<QString, QString> TitleAndRegion(const QString& good_name)
 
 QHash<QString, QStringList> s_thumb_names;  // per "repository/kind": every picture
 QSet<QString> s_thumb_list_loading;
-QNetworkAccessManager* s_net = nullptr;
+QNetworkAccessManager* s_netman = nullptr;
 
 QString ThumbRepo(const ManetteGame& g)
 {
@@ -1918,8 +1918,8 @@ void BigPictureWindow::DownloadThumb(const Entry& entry, const QString& kind, co
   const QString tried = kind + QLatin1Char('/') + id;
   if (id.isEmpty() || m_cover_tried.contains(tried))
     return;
-  if (!s_net)
-    s_net = new QNetworkAccessManager(qApp);
+  if (!s_netman)
+    s_netman = new QNetworkAccessManager(qApp);
 
   const QString repo = ThumbRepo(*entry.game);
   const QString list_key = repo + QLatin1Char('/') + kind;
@@ -1943,7 +1943,7 @@ void BigPictureWindow::DownloadThumb(const Entry& entry, const QString& kind, co
     QNetworkRequest req(QUrl(QStringLiteral("https://api.github.com/repos/libretro-thumbnails/") + repo +
                              QStringLiteral("/git/trees/master?recursive=1")));
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("mGBA-Manette"));
-    QNetworkReply* reply = s_net->get(req);
+    QNetworkReply* reply = s_netman->get(req);
     connect(reply, &QNetworkReply::finished, this, [this, reply, repo] {
       reply->deleteLater();
       s_thumb_list_loading.remove(repo);
@@ -2017,7 +2017,7 @@ void BigPictureWindow::DownloadThumb(const Entry& entry, const QString& kind, co
                            QString::fromUtf8(QUrl::toPercentEncoding(file_name)) +
                            QStringLiteral(".png")));
   req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("mGBA-Manette"));
-  QNetworkReply* reply = s_net->get(req);
+  QNetworkReply* reply = s_netman->get(req);
   const QString out = ManetteDataDir(folder) + QStringLiteral("/") + id + QStringLiteral(".png");
   connect(reply, &QNetworkReply::finished, this, [this, reply, out] {
     reply->deleteLater();
@@ -2571,7 +2571,7 @@ qreal BigPictureWindow::DrawPillButton(QPainter& painter, qreal x, qreal y, cons
   if (!icon.isEmpty())
     DrawIcon(painter, icon, QRectF(x + 16 * k, y + (h - icon_size) / 2, icon_size, icon_size));
   painter.setFont(font);
-  painter.setPen(primary ? BG : TEXT);
+  painter.setPen(primary ? BG : TEXT_MAIN);
   painter.drawText(QRectF(x + 16 * k + icon_size + 14 * k, y, w, h), Qt::AlignVCenter, label);
   painter.restore();
   return w;
@@ -2590,7 +2590,7 @@ void BigPictureWindow::DrawToast(QPainter& painter)
   painter.save();
   painter.setOpacity(a);
   painter.setPen(Qt::NoPen);
-  painter.setBrush(TEXT);
+  painter.setBrush(TEXT_MAIN);
   painter.drawRoundedRect(r, 30 * k, 30 * k);
   painter.setFont(font);
   painter.setPen(BG);
@@ -2761,7 +2761,7 @@ void BigPictureWindow::DrawScene(QPainter& painter)
       painter.fillPath(clip, RAISED);
     }
     painter.setFont(Font(true, int(36 * k), 700));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(QRectF(0, cr.bottom() + 30 * k, width(), 50 * k), Qt::AlignCenter,
                      m_running_entry.title);
     // spinner
@@ -2769,7 +2769,7 @@ void BigPictureWindow::DrawScene(QPainter& painter)
     for (int i = 0; i < 12; ++i)
     {
       const qreal a = i * std::numbers::pi / 6 + m_time * 5;
-      QColor c = TEXT;
+      QColor c = TEXT_MAIN;
       c.setAlphaF(static_cast<float>(0.15 + 0.85 * (i / 11.0)));
       painter.setPen(QPen(c, 4 * k, Qt::SolidLine, Qt::RoundCap));
       painter.drawLine(QPointF(sc.x() + std::cos(a) * 12 * k, sc.y() + std::sin(a) * 12 * k),
@@ -2849,7 +2849,7 @@ void BigPictureWindow::DrawBackground(QPainter& painter)
       const qreal y = (1 - std::fmod(Hash01(i, 3) + t * speed, 1.0)) * height();
       const qreal r = (1.5 + Hash01(i, 4) * 4.5) * k;
       const qreal twinkle = 0.5 + 0.5 * std::sin(t * (1 + Hash01(i, 5) * 2) + i);
-      QColor c = Hash01(i, 6) > 0.5 ? glow.lighter(140) : TEXT;
+      QColor c = Hash01(i, 6) > 0.5 ? glow.lighter(140) : TEXT_MAIN;
       c.setAlphaF(static_cast<float>(0.08 + 0.22 * twinkle));
       painter.setBrush(c);
       painter.drawEllipse(QPointF(x, y), r, r);
@@ -2871,7 +2871,7 @@ void BigPictureWindow::DrawBackground(QPainter& painter)
                       size;
       const qreal y = (0.08 + Hash01(i, 10) * 0.84) * height() + std::sin(t * 0.5 + i) * 18 * k;
       const qreal angle = t * (6 + Hash01(i, 11) * 12) * (i % 2 ? 1 : -1);
-      QColor c = i % 3 == 0 ? glow : TEXT;
+      QColor c = i % 3 == 0 ? glow : TEXT_MAIN;
       c.setAlphaF(static_cast<float>(0.05 + Hash01(i, 12) * 0.08));
       QPen pen(c, (1.5 + Hash01(i, 13)) * k);
       pen.setJoinStyle(Qt::RoundJoin);
@@ -2908,7 +2908,7 @@ void BigPictureWindow::DrawBackground(QPainter& painter)
         else
           path.lineTo(x, y);
       }
-      QColor c = i % 2 ? glow : TEXT;
+      QColor c = i % 2 ? glow : TEXT_MAIN;
       c.setAlphaF(static_cast<float>(0.07 + 0.035 * i));
       painter.setPen(QPen(c, (2 + i * 0.4) * k));
       painter.drawPath(path);
@@ -2944,7 +2944,7 @@ void BigPictureWindow::DrawBackground(QPainter& painter)
       QPointF pts[8];
       for (int v = 0; v < 8; ++v)
         pts[v] = project(v & 1 ? 1 : -1, v & 2 ? 1 : -1, v & 4 ? 1 : -1, s);
-      QColor c = pass == 0 ? TEXT : glow;
+      QColor c = pass == 0 ? TEXT_MAIN : glow;
       c.setAlphaF(pass == 0 ? 0.10f : 0.22f);
       painter.setPen(QPen(c, (pass == 0 ? 2.0 : 3.0) * k));
       for (const auto& e : edges)
@@ -2983,7 +2983,7 @@ void BigPictureWindow::DrawIntro(QPainter& painter)
   painter.save();
   painter.translate(c);
   painter.rotate(-90 * (1 - spin));
-  QPen pen(TEXT, 7 * k);
+  QPen pen(TEXT_MAIN, 7 * k);
   pen.setJoinStyle(Qt::RoundJoin);
   pen.setCapStyle(Qt::RoundCap);
   const QPainterPath cube = CubePath(size);
@@ -3001,7 +3001,7 @@ void BigPictureWindow::DrawIntro(QPainter& painter)
   painter.setFont(title);
   painter.setOpacity(title_a);
   DrawWordmark(painter, title, QRectF(0, c.y() + 170 * k + (1 - title_a) * 20 * k, width(), 110 * k),
-               Qt::AlignHCenter | Qt::AlignTop, TEXT, 10 * k);
+               Qt::AlignHCenter | Qt::AlignTop, TEXT_MAIN, 10 * k);
   QFont sub = Font(false, int(22 * k), 600);
   sub.setLetterSpacing(QFont::AbsoluteSpacing, 4 * k);
   painter.setFont(sub);
@@ -3058,7 +3058,7 @@ void BigPictureWindow::DrawIntroN64(QPainter& painter)
   painter.setFont(title);
   painter.setOpacity(title_a);
   DrawWordmark(painter, title, QRectF(0, c.y() + 170 * k + (1 - title_a) * 20 * k, width(), 110 * k),
-               Qt::AlignHCenter | Qt::AlignTop, TEXT, 10 * k);
+               Qt::AlignHCenter | Qt::AlignTop, TEXT_MAIN, 10 * k);
   QFont sub = Font(false, int(22 * k), 600);
   sub.setLetterSpacing(QFont::AbsoluteSpacing, 4 * k);
   painter.setFont(sub);
@@ -3078,7 +3078,7 @@ void BigPictureWindow::DrawTopBar(QPainter& painter)
   // Logo: coloured cube + name
   DrawCubeLogo(painter, QPointF(100 * k, cy + 1 * k), 20 * k);
   DrawWordmark(painter, Font(true, int(32 * k), 900),
-               QRectF(132 * k, cy - 32 * k, 400 * k, 60 * k), Qt::AlignVCenter, TEXT, 4 * k);
+               QRectF(132 * k, cy - 32 * k, 400 * k, 60 * k), Qt::AlignVCenter, TEXT_MAIN, 4 * k);
 
   // Tabs, with a sliding highlight
   const QString tabs[] = {tr("Bibliothèque"), tr("Favoris"), tr("Réglages")};
@@ -3155,7 +3155,7 @@ void BigPictureWindow::DrawTopBar(QPainter& painter)
   const QString clock = QTime::currentTime().toString(QStringLiteral("HH:mm"));
   const QFont clock_font = Font(true, int(26 * k), 500);
   painter.setFont(clock_font);
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   const qreal clock_w = QFontMetricsF(clock_font).horizontalAdvance(clock);
   const qreal clock_x = width() - 80 * k - clock_w;
   painter.drawText(QRectF(clock_x, cy - 30 * k, clock_w + 4, 60 * k), Qt::AlignVCenter, clock);
@@ -3225,7 +3225,7 @@ void BigPictureWindow::DrawHero(QPainter& painter, const Entry& sel, qreal left,
     title_font.setPixelSize(title_px);
   }
   painter.setFont(title_font);
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(title_box, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, sel.title);
   y += std::min(needed.height(), title_box.height()) + 18 * k;
 
@@ -3244,7 +3244,7 @@ void BigPictureWindow::DrawHero(QPainter& painter, const Entry& sel, qreal left,
     {
       const QString m = maker.toUpper();
       painter.setFont(maker_font);
-      painter.setPen(TEXT);
+      painter.setPen(TEXT_MAIN);
       painter.drawText(QRectF(x, y, max_width, 28 * k), Qt::AlignLeft | Qt::AlignVCenter, m);
       x += QFontMetricsF(maker_font).horizontalAdvance(m) + 18 * k;
     }
@@ -3390,7 +3390,7 @@ void BigPictureWindow::DrawCoverShelf(QPainter& painter)
                                                       tr("Tous les jeux");
   const QFont label_font = Font(true, int(28 * k), 600);
   painter.setFont(label_font);
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(QRectF(left, label_y, 800 * k, 40 * k), Qt::AlignVCenter, tab_title);
   const qreal lw = QFontMetricsF(label_font).horizontalAdvance(tab_title);
   painter.setFont(Font(false, int(20 * k), 400));
@@ -3412,7 +3412,7 @@ void BigPictureWindow::DrawCoverShelf(QPainter& painter)
     painter.setBrush(SURFACE);
     painter.drawRoundedRect(chip, 14 * k, 14 * k);
     painter.setFont(bold);
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(chip, Qt::AlignCenter, current);
     const QFont normal = Font(false, int(18 * k), 500);
     painter.setFont(normal);
@@ -3481,7 +3481,7 @@ void BigPictureWindow::DrawCoverShelf(QPainter& painter)
     if (f > 0.01)
     {
       const qreal pulse = 0.75 + 0.25 * std::sin(m_time * 3.2);
-      QColor ring = TEXT;
+      QColor ring = TEXT_MAIN;
       ring.setAlphaF(static_cast<float>(f * pulse));
       painter.setBrush(Qt::NoBrush);
       painter.setPen(QPen(ring, 4 * k));
@@ -3556,7 +3556,7 @@ void BigPictureWindow::DrawList(QPainter& painter)
 
     painter.setOpacity(0.75 + 0.25 * f);
     painter.setFont(Font(true, int(26 * k), 600));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     const QFontMetricsF tfm(painter.font());
     const qreal text_x = br.right() + 26 * k;
     painter.drawText(QRectF(text_x, r.top() + 16 * k, r.right() - text_x - 70 * k, 40 * k),
@@ -3580,7 +3580,7 @@ void BigPictureWindow::DrawList(QPainter& painter)
     if (f > 0.01)
     {
       const qreal pulse = 0.75 + 0.25 * std::sin(m_time * 3.2);
-      QColor ring = TEXT;
+      QColor ring = TEXT_MAIN;
       ring.setAlphaF(static_cast<float>(f * pulse));
       painter.setBrush(Qt::NoBrush);
       painter.setPen(QPen(ring, 3.5 * k));
@@ -3623,7 +3623,7 @@ void BigPictureWindow::DrawList(QPainter& painter)
   painter.translate((1 - e) * 22 * k, 0);
   QFont tf = Font(true, int(36 * k), 700);
   painter.setFont(tf);
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   const QRectF tbox(px, y, pw, 96 * k);
   painter.drawText(tbox, Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, sel->title);
   y += std::min<qreal>(QFontMetricsF(tf)
@@ -3642,7 +3642,7 @@ void BigPictureWindow::DrawList(QPainter& painter)
   if (!maker.isEmpty())
   {
     painter.setFont(Font(false, int(19 * k), 600));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(QRectF(px, y, pw, 28 * k), Qt::AlignLeft | Qt::AlignVCenter, maker);
     y += 34 * k;
   }
@@ -3673,7 +3673,7 @@ void BigPictureWindow::DrawEmpty(QPainter& painter)
 {
   const qreal k = height() / 1080.0;
   painter.setFont(Font(true, int(44 * k), 700));
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   QString title, help;
   if (m_tab == Tab::Favorites)
   {
@@ -3716,7 +3716,7 @@ void BigPictureWindow::DrawSettings(QPainter& painter, qreal top)
   {
     QFont title = Font(true, int(48 * k), 700);
     painter.setFont(title);
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     const QString text = m_mode == Mode::GameSettings ? m_game_settings_title : tr("Réglages");
     painter.drawText(QRectF(left, top - 110 * k, width() - 2 * left, 70 * k), Qt::AlignVCenter,
                      QFontMetricsF(title).elidedText(text, Qt::ElideRight, width() - 2 * left));
@@ -3746,11 +3746,11 @@ void BigPictureWindow::DrawSettings(QPainter& painter, qreal top)
     if (active)
     {
       painter.setPen(Qt::NoPen);
-      painter.setBrush(m_settings_in_items ? RAISED : TEXT);
+      painter.setBrush(m_settings_in_items ? RAISED : TEXT_MAIN);
       painter.drawRoundedRect(r, 14 * k, 14 * k);
     }
     painter.setFont(Font(false, int(23 * k), active ? 600 : 500));
-    painter.setPen(active && !m_settings_in_items ? BG : (active ? TEXT : TEXT_SOFT));
+    painter.setPen(active && !m_settings_in_items ? BG : (active ? TEXT_MAIN : TEXT_SOFT));
     painter.drawText(r.adjusted(24 * k, 0, 0, 0), Qt::AlignVCenter, all_cats[i].name);
   }
 
@@ -3811,9 +3811,9 @@ void BigPictureWindow::DrawSettings(QPainter& painter, qreal top)
                  m_audio->Play(Sound::Move);
              });
     painter.setPen(Qt::NoPen);
-    painter.setBrush(focused ? TEXT : SURFACE);
+    painter.setBrush(focused ? TEXT_MAIN : SURFACE);
     painter.drawRoundedRect(r, 16 * k, 16 * k);
-    const QColor fg = focused ? BG : TEXT;
+    const QColor fg = focused ? BG : TEXT_MAIN;
     painter.setFont(label_font);
     painter.setPen(fg);
     {
@@ -3966,7 +3966,7 @@ void BigPictureWindow::DrawMenu(QPainter& painter)
   painter.drawText(QRectF(64 * k, 80 * k, 600 * k, 30 * k), Qt::AlignVCenter, tr("MENU"));
   DrawCubeLogo(painter, QPointF(92 * k, 148 * k), 28 * k);
   DrawWordmark(painter, Font(true, int(48 * k), 900), QRectF(136 * k, 116 * k, 500 * k, 64 * k),
-               Qt::AlignVCenter, TEXT, 5 * k);
+               Qt::AlignVCenter, TEXT_MAIN, 5 * k);
 
   const QString items[] = {tr("Retour à la bibliothèque"), tr("Réglages"),
                            tr("Galerie de captures"),      tr("Statistiques"),
@@ -3999,7 +3999,7 @@ void BigPictureWindow::DrawMenu(QPainter& painter)
                QRectF(r.right() - 24 * k - 36 * k, r.center().y() - 18 * k, 36 * k, 36 * k));
     }
     painter.setFont(Font(false, int(24 * k), active ? 600 : 500));
-    painter.setPen(active ? BG : (i == COUNT - 1 ? DANGER : TEXT));
+    painter.setPen(active ? BG : (i == COUNT - 1 ? DANGER : TEXT_MAIN));
     painter.drawText(r.adjusted(28 * k, 0, -80 * k, 0), Qt::AlignVCenter, items[i]);
     y += 68 * k;
   }
@@ -4045,7 +4045,7 @@ void BigPictureWindow::DrawDialog(QPainter& painter, const QString& title,
   painter.drawRoundedRect(box, 28 * k, 28 * k);
 
   painter.setFont(Font(true, int(40 * k), 700));
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(QRectF(box.left(), box.top() + 50 * k, box.width(), 70 * k), Qt::AlignCenter,
                    title);
 
@@ -4096,7 +4096,7 @@ void BigPictureWindow::DrawPause(QPainter& painter)
   QFont title = Font(true, int(44 * k), 700);
   title.setLetterSpacing(QFont::AbsoluteSpacing, -1 * k);
   painter.setFont(title);
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(QRectF(64 * k, 116 * k, 572 * k, 120 * k),
                    Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop,
                    m_running_entry.title.isEmpty() ? tr("Jeu en cours") : m_running_entry.title);
@@ -4151,11 +4151,11 @@ void BigPictureWindow::DrawPause(QPainter& painter)
     if (active)
     {
       painter.setPen(Qt::NoPen);
-      painter.setBrush(TEXT);
+      painter.setBrush(TEXT_MAIN);
       painter.drawRoundedRect(r, 16 * k, 16 * k);
     }
     painter.setFont(Font(false, int(25 * k), active ? 600 : 500));
-    painter.setPen(active ? BG : (items[i] == PAUSE_QUIT ? DANGER : TEXT));
+    painter.setPen(active ? BG : (items[i] == PAUSE_QUIT ? DANGER : TEXT_MAIN));
     painter.drawText(r.adjusted(28 * k, 0, 0, 0), Qt::AlignVCenter, text);
     if (active && (items[i] == PAUSE_SAVE || items[i] == PAUSE_LOAD))
     {
@@ -4182,7 +4182,7 @@ void BigPictureWindow::DrawPause(QPainter& painter)
   const qreal sx = 780 * k;
   const qreal sw = width() - sx - 80 * k;
   painter.setFont(Font(true, int(30 * k), 600));
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(QRectF(sx, 80 * k, sw, 44 * k), Qt::AlignVCenter, tr("États sauvegardés"));
   const qreal gap = 22 * k;
   const qreal cw = (sw - gap) / 2;
@@ -4205,7 +4205,7 @@ void BigPictureWindow::DrawPause(QPainter& painter)
     if (current)
     {
       painter.setBrush(Qt::NoBrush);
-      painter.setPen(QPen(TEXT, 3.5 * k));
+      painter.setPen(QPen(TEXT_MAIN, 3.5 * k));
       painter.drawRoundedRect(r.adjusted(-4 * k, -4 * k, 4 * k, 4 * k), 20 * k, 20 * k);
     }
     u64 when = 0;
@@ -4234,13 +4234,13 @@ void BigPictureWindow::DrawPause(QPainter& painter)
     {
       painter.fillRect(tr_, SURFACE_DEEP);
       painter.setFont(Font(true, int(40 * k), 700));
-      painter.setPen(current ? TEXT : TEXT_DIM);
+      painter.setPen(current ? TEXT_MAIN : TEXT_DIM);
       painter.drawText(tr_, Qt::AlignCenter, QString::number(s));
     }
     painter.restore();
     const qreal text_x = tr_.right() + 18 * k;
     painter.setFont(Font(false, int(22 * k), 600));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(QRectF(text_x, r.top() + 26 * k, r.right() - text_x - 10 * k, 34 * k),
                      Qt::AlignVCenter, tr("Emplacement %1").arg(s));
     painter.setFont(Font(false, int(19 * k), 400));
@@ -4796,7 +4796,7 @@ void BigPictureWindow::DrawJumpLetter(QPainter& painter)
   painter.setBrush(QColor(10, 8, 20, 210));
   painter.drawRoundedRect(r, 36 * k, 36 * k);
   painter.setFont(Font(true, int(96 * k), 700));
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(r, Qt::AlignCenter, m_jump_letter);
   painter.restore();
   update();
@@ -4960,7 +4960,7 @@ void BigPictureWindow::DrawGallery(QPainter& painter)
     shade.setColorAt(1, QColor(0, 0, 0, 0));
     painter.fillRect(QRectF(0, 0, width(), 150 * k), shade);
     painter.setFont(Font(true, int(32 * k), 700));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(QRectF(80 * k, 30 * k, width() - 160 * k, 48 * k), Qt::AlignVCenter,
                      ShotGameTitle(path));
     painter.setFont(Font(false, int(20 * k), 400));
@@ -4991,7 +4991,7 @@ void BigPictureWindow::DrawGallery(QPainter& painter)
   if (count == 0)
   {
     painter.setFont(Font(true, int(36 * k), 700));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(QRectF(0, 400 * k, width(), 60 * k), Qt::AlignCenter,
                      tr("Aucune capture pour l'instant"));
     painter.setFont(Font(false, int(22 * k), 400));
@@ -5052,7 +5052,7 @@ void BigPictureWindow::DrawGallery(QPainter& painter)
       painter.drawRoundedRect(r.adjusted(-4 * k, -4 * k, 4 * k, 4 * k), 17 * k, 17 * k);
     }
     painter.setFont(Font(false, int(18 * k), active ? 600 : 400));
-    painter.setPen(active ? TEXT : TEXT_SOFT);
+    painter.setPen(active ? TEXT_MAIN : TEXT_SOFT);
     painter.drawText(QRectF(r.left(), r.bottom() + 8 * k, r.width(), 30 * k), Qt::AlignVCenter,
                      QFontMetricsF(painter.font())
                          .elidedText(ShotGameTitle(path), Qt::ElideRight, r.width()));
@@ -5154,7 +5154,7 @@ void BigPictureWindow::DrawStats(QPainter& painter)
     painter.setBrush(SURFACE);
     painter.drawRoundedRect(r, 18 * k, 18 * k);
     painter.setFont(Font(true, int(46 * k), 700));
-    painter.setPen(i == 0 ? ACCENT : TEXT);
+    painter.setPen(i == 0 ? ACCENT : TEXT_MAIN);
     painter.drawText(r.adjusted(28 * k, 14 * k, -28 * k, -56 * k), Qt::AlignLeft | Qt::AlignVCenter,
                      big[i][0]);
     painter.setFont(Font(false, int(20 * k), 400));
@@ -5219,7 +5219,7 @@ void BigPictureWindow::DrawStats(QPainter& painter)
       painter.drawText(QRectF(r.right() - rw, r.top(), rw - 18 * k, r.height()),
                        Qt::AlignVCenter | Qt::AlignRight, right);
       painter.setFont(Font(false, int(21 * k), 600));
-      painter.setPen(TEXT);
+      painter.setPen(TEXT_MAIN);
       painter.drawText(QRectF(tx, r.top(), r.right() - rw - tx, r.height()), Qt::AlignVCenter,
                        QFontMetricsF(painter.font())
                            .elidedText(entry.title, Qt::ElideRight, r.right() - rw - tx));
@@ -5246,7 +5246,7 @@ void BigPictureWindow::DrawPadTest(QPainter& painter)
   painter.setPen(ACCENT_SOFT);
   painter.drawText(QRectF(0, 70 * k, width(), 30 * k), Qt::AlignCenter, tr("TEST DE LA MANETTE"));
   painter.setFont(Font(true, int(36 * k), 700));
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   const QString name = ControllerName();
   painter.drawText(QRectF(0, 105 * k, width(), 56 * k), Qt::AlignCenter,
                    name.isEmpty() ? tr("Aucune manette") : name);
@@ -5343,14 +5343,14 @@ void BigPictureWindow::DrawDeviceDiag(QPainter& painter)
   if (devices.empty())
   {
     painter.setFont(Font(true, int(36 * k), 700));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(QRectF(0, 400 * k, width(), 60 * k), Qt::AlignCenter, tr("Aucune manette"));
     return;
   }
   const int n = static_cast<int>(devices.size());
   m_diag_index = ((m_diag_index % n) + n) % n;
   painter.setFont(Font(true, int(36 * k), 700));
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(QRectF(200 * k, 105 * k, width() - 400 * k, 56 * k), Qt::AlignCenter,
                    QString::fromStdString(devices[m_diag_index].name));
   painter.setFont(Font(false, int(18 * k), 400));
@@ -5370,7 +5370,7 @@ void BigPictureWindow::DrawDeviceDiag(QPainter& painter)
     painter.setPen(Qt::NoPen);
     painter.setBrush(RAISED);
     painter.drawEllipse(r);
-    painter.setPen(QPen(TEXT, 5 * k, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setPen(QPen(TEXT_MAIN, 5 * k, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     const qreal cx = r.center().x(), cy = r.center().y(), d = side == 0 ? -1 : 1;
     painter.drawLine(QPointF(cx - d * 8 * k, cy - 14 * k), QPointF(cx + d * 8 * k, cy));
     painter.drawLine(QPointF(cx + d * 8 * k, cy), QPointF(cx - d * 8 * k, cy + 14 * k));
@@ -5398,7 +5398,7 @@ void BigPictureWindow::DrawDeviceDiag(QPainter& painter)
       painter.drawRoundedRect(QRectF(r.left(), r.top(), r.width() * v, r.height()), 12 * k, 12 * k);
     }
     painter.setFont(Font(false, int(17 * k), on ? 700 : 500));
-    painter.setPen(on ? BG : TEXT);
+    painter.setPen(on ? BG : TEXT_MAIN);
     painter.drawText(r.adjusted(14 * k, 0, -60 * k, 0), Qt::AlignVCenter,
                      QFontMetricsF(painter.font())
                          .elidedText(QString::fromStdString(name), Qt::ElideRight, r.width() - 74 * k));
@@ -5547,7 +5547,7 @@ void BigPictureWindow::DrawRemap(QPainter& painter)
   painter.drawText(QRectF(80 * k, 150 * k, 1200 * k, 30 * k), Qt::AlignVCenter,
                    tr("CONFIGURER LES TOUCHES"));
   painter.setFont(Font(true, int(40 * k), 700));
-  painter.setPen(TEXT);
+  painter.setPen(TEXT_MAIN);
   painter.drawText(QRectF(80 * k, 182 * k, 900 * k, 56 * k), Qt::AlignVCenter,
                    tr("Touches de la console"));
   painter.setFont(Font(false, int(20 * k), 400));
@@ -5582,7 +5582,7 @@ void BigPictureWindow::DrawRemap(QPainter& painter)
     DrawConsoleKey(painter, QString::fromLatin1(inputs[i].icon),
                    QRectF(r.left() + 20 * k, r.top() + 6 * k, is, is));
     painter.setFont(Font(false, int(22 * k), active ? 600 : 500));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(QRectF(r.left() + 40 * k + is, r.top(), 300 * k, r.height()), Qt::AlignVCenter,
                      QString::fromUtf8(inputs[i].label));
     QStringList names;
@@ -5636,7 +5636,7 @@ void BigPictureWindow::DrawConsoleKey(QPainter& painter, const QString& name, co
     painter.setBrush(QColor(44, 44, 52));
     painter.drawRoundedRect(r, r.height() / 2, r.height() / 2);
     painter.setFont(Font(false, int(rect.height() * 0.2), 800));
-    painter.setPen(TEXT);
+    painter.setPen(TEXT_MAIN);
     painter.drawText(r, Qt::AlignCenter, name.toUpper());
     painter.restore();
     return;
