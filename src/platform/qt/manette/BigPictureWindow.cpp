@@ -1558,6 +1558,7 @@ void BigPictureWindow::OpenPause()
     const QImage frame = CoreGetFrame();
     if (!frame.isNull())
       frame.save(PauseShotPath());
+    m_pause_bg = QPixmap::fromImage(frame);
   }
   LoadSlotThumbs();
   m_mode = Mode::Pause;
@@ -4221,7 +4222,16 @@ void BigPictureWindow::DrawPause(QPainter& painter)
   const qreal k = height() / 1080.0;
   const qreal e = EaseOut(m_overlay_t);
 
-  // The game stays visible behind a dark veil.
+  // The game stays visible behind a dark veil: the paused picture is drawn here too, so the
+  // menu never depends on the window behind showing through.
+  if (!m_pause_bg.isNull())
+  {
+    painter.fillRect(rect(), Qt::black);
+    const QSizeF fit = QSizeF(m_pause_bg.size()).scaled(QSizeF(size()), Qt::KeepAspectRatio);
+    painter.drawPixmap(QRectF((width() - fit.width()) / 2, (height() - fit.height()) / 2,
+                              fit.width(), fit.height()),
+                       m_pause_bg, QRectF(m_pause_bg.rect()));
+  }
   QColor shade(9, 7, 20);
   shade.setAlphaF(static_cast<float>(0.72 * e));
   painter.fillRect(rect(), shade);

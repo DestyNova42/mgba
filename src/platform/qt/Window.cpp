@@ -10,6 +10,7 @@
 #include "manette/ManetteCore.h"
 #include "manette/ManetteRemap.h"
 #include "manette/ManetteTrace.h"
+#include "manette/ManetteWin.h"
 
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -980,6 +981,9 @@ void Window::toggleFullScreen() {
 void Window::gameStarted() {
 	if (m_manette) {
 		ManetteCore::SetStarted(true);
+		if (m_manette->IsActive()) {
+			ManetteWin::KeepOverlaysVisible(this);
+		}
 		if (m_manette->IsActive()) {
 			// the menu fades away over the game
 			QTimer::singleShot(150, m_manette, [this]() { m_manette->OnEmulationStarted(); });
@@ -2722,6 +2726,7 @@ void Window::launchFromManette(const QString& path) {
 	}
 	// The game plays in the main window, fullscreen, under the menu that fades away.
 	showFullScreen();
+	ManetteWin::KeepOverlaysVisible(this);
 	setController(controller);
 	if (m_manette) {
 		m_manette->raise();

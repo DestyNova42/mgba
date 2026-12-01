@@ -249,6 +249,7 @@ private:
 
   // ---- pause screenshots
   QString PauseShotPath() const;
+  QPixmap m_pause_bg;  // the game when the pause menu opened
   QString SlotThumbPath(int slot) const;
   void LoadSlotThumbs();
 
