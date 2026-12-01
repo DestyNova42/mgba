@@ -182,6 +182,7 @@ int main(int argc, char* argv[]) {
 
 extern "C"
 int wmain(int argc, wchar_t* argv[]) {
+	ManetteTrace::Write("wmain");
 	std::vector<char*> argv8;
 	for (int i = 0; i < argc; ++i) {
 		argv8.push_back(utf16to8(reinterpret_cast<uint16_t*>(argv[i]), wcslen(argv[i]) * 2));

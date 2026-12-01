@@ -106,6 +106,7 @@ set(SOURCE_FILES
 	manette/ManettePad.cpp
 	manette/ManetteRemap.cpp
 	manette/ManetteSynth.cpp
+	manette/ManetteTrace.cpp
 	AboutScreen.cpp
 	AbstractUpdater.cpp
 	Action.cpp

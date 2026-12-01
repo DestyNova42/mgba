@@ -12,6 +12,7 @@
 #include <windows.h>
 
 #include <cstdio>
+#include <cstring>
 #include <cwchar>
 
 namespace ManetteTrace
@@ -59,7 +60,7 @@ inline LONG WINAPI OnCrash(EXCEPTION_POINTERS* info)
 
 inline void Start()
 {
-  Write("demarrage", true);
+  Write("demarrage (main)");
   SetUnhandledExceptionFilter(OnCrash);
 }
 }  // namespace ManetteTrace

@@ -109,6 +109,9 @@ jobs:
             -DBUILD_UPDATER=OFF -DCMAKE_INSTALL_PREFIX="$PWD/out"
           cmake --build build
           cmake --install build --strip
+          # unstripped program, to read crash addresses
+          mkdir -p symbols && cp build/qt/mGBA.exe build/libmgba.dll symbols/ 2>/dev/null || find build -maxdepth 3 \( -iname 'mGBA.exe' -o -iname 'libmgba.dll' \) -exec cp {} symbols/ \;
+          (cd symbols && zip -q "$GITHUB_WORKSPACE/mGBA-Manette-Windows-symboles.zip" *)
       - name: Bundle
         shell: msys2 {0}
         run: |
@@ -130,7 +133,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: windows
-          path: mGBA-Manette-Windows.zip
+          path: |
+            mGBA-Manette-Windows.zip
+            mGBA-Manette-Windows-symboles.zip
 
   publish:
     needs: [linux, windows]
@@ -148,8 +153,9 @@ jobs:
         run: |
           set -e
           cp artifacts/linux/mGBA-Manette-x86_64.AppImage .
-          cp artifacts/windows/mGBA-Manette-Windows.zip .
+          cp artifacts/windows/mGBA-Manette-Windows*.zip .
           gh release delete manette-latest --yes --cleanup-tag || true
           gh release create manette-latest mGBA-Manette-x86_64.AppImage mGBA-Manette-Windows.zip \
+            mGBA-Manette-Windows-symboles.zip \
             --target "${{ github.sha }}" --title "Mode manette ${{ github.sha }}" --latest \
             --notes "mGBA mode manette - build ${{ github.sha }}"
