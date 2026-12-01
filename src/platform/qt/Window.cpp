@@ -935,7 +935,7 @@ void Window::dropEvent(QDropEvent* event) {
 void Window::changeEvent(QEvent* event) {
 	if (event->type() == QEvent::WindowStateChange) {
 		if (isFullScreen()) {
-			if (m_controller && !m_controller->isPaused()) {
+			if ((m_controller && !m_controller->isPaused()) || manetteActive()) {
 				showMenu(false);
 			} else {
 				showMenu(true);
@@ -981,9 +981,6 @@ void Window::toggleFullScreen() {
 void Window::gameStarted() {
 	if (m_manette) {
 		ManetteCore::SetStarted(true);
-		if (m_manette->IsActive()) {
-			ManetteWin::KeepOverlaysVisible(this);
-		}
 		if (m_manette->IsActive()) {
 			// the menu fades away over the game
 			QTimer::singleShot(150, m_manette, [this]() { m_manette->OnEmulationStarted(); });
@@ -2604,6 +2601,9 @@ void Window::setupManette() {
 		}
 	});
 	connect(m_manette, &BigPictureWindow::ResumeRequested, this, [this]() {
+		if (!isVisible()) {
+			showGameFullScreen();
+		}
 		raise();
 		activateWindow();
 		setFocus();
@@ -2633,6 +2633,24 @@ void Window::setupManette() {
 	connect(m_libraryView, &LibraryController::doneLoading, this, &Window::pushManetteGames);
 #endif
 	pushManetteGames();
+}
+
+// A window hidden while fullscreen keeps that state without its size: showing it fullscreen
+// again would give a small window. The state is cleared first.
+void Window::showGameFullScreen() {
+	if (!isVisible()) {
+		setWindowState(windowState() & ~Qt::WindowFullScreen);
+	}
+	showFullScreen();
+	ManetteWin::KeepOverlaysVisible(this);
+	// (Qt can put the exact screen size back once the window is really shown)
+	for (int ms : {150, 600, 1500}) {
+		QTimer::singleShot(ms, this, [this]() {
+			if (manetteActive() && isFullScreen() && isVisible()) {
+				ManetteWin::KeepOverlaysVisible(this);
+			}
+		});
+	}
 }
 
 bool Window::manetteActive() const {
@@ -2725,8 +2743,7 @@ void Window::launchFromManette(const QString& path) {
 		return;
 	}
 	// The game plays in the main window, fullscreen, under the menu that fades away.
-	showFullScreen();
-	ManetteWin::KeepOverlaysVisible(this);
+	showGameFullScreen();
 	setController(controller);
 	if (m_manette) {
 		m_manette->raise();

@@ -86,6 +86,7 @@ public:
   bool QuitFromHotkey();
   // F1 during a game: the pause menu. False if not in a game.
   bool PauseFromHotkey();
+  bool PauseMenuOpen() const { return m_mode == Mode::Pause; }
 
 signals:
   void LaunchRequested(const QString& path, const QString& savestate);
@@ -94,6 +95,7 @@ signals:
   void ConfigureControllersRequested();
   void ClassicRequested();
   void QuitRequested();
+  void PauseOpened();
   void ConfigChanged();                  // an mGBA option changed: apply it
   void ShaderRequested(const QString& path);
   void StopRequested();    // "Quitter le jeu" in the pause menu

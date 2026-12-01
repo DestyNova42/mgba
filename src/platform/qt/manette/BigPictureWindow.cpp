@@ -1626,8 +1626,9 @@ void BigPictureWindow::OpenPause()
   m_poll_timer->start();
   m_anim_timer->start();
   m_audio->Play(Sound::MenuOpen);
-  // the game window can come back in front when the game pauses: stay on top
-  for (int ms : {80, 250, 600})
+  emit PauseOpened();
+  // stay in front of the game window
+  for (int ms : {80, 300})
   {
     QTimer::singleShot(ms, this, [this] {
       if (m_mode == Mode::Pause && isVisible())
@@ -1647,12 +1648,15 @@ void BigPictureWindow::Resume()
   m_pause_settings = false;
   m_poll_timer->stop();
   m_anim_timer->stop();
-  hide();
   m_home_was_down = true;
+  emit ResumeRequested();  // the game window comes back first
   if (CoreIsEmulationPaused())
     CoreResumeEmulation();
   m_game_timer->start();
-  emit ResumeRequested();
+  QTimer::singleShot(120, this, [this] {
+    if (m_mode == Mode::InGame)
+      hide();
+  });
 }
 
 void BigPictureWindow::HandlePause(Action action)

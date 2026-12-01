@@ -240,6 +240,7 @@ private:
 	BigPictureWindow* m_manette = nullptr;
 	void setupManette();
 	void pushManetteGames();
+	void showGameFullScreen();
 	void launchFromManette(const QString& path);
 	QList<qint64> m_frameList;
 	QElapsedTimer m_frameTimer;

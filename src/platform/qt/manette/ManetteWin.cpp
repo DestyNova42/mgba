@@ -19,13 +19,19 @@ void KeepOverlaysVisible(QWidget* window)
   if (!window || !window->isWindow())
     return;
   HWND hwnd = reinterpret_cast<HWND>(window->winId());
+  // (an earlier version added a border: take it away)
   const LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
-  if (!(style & WS_BORDER))
-  {
-    SetWindowLongPtrW(hwnd, GWL_STYLE, style | WS_BORDER);
-    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-  }
+  if (style & WS_BORDER)
+    SetWindowLongPtrW(hwnd, GWL_STYLE, style & ~WS_BORDER);
+  MONITORINFO mi{};
+  mi.cbSize = sizeof(mi);
+  if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi))
+    return;
+  // One line taller than the screen: the driver no longer takes the screen for itself
+  // ("exclusive" fullscreen), so the pause menu can be seen over the game.
+  const int w = mi.rcMonitor.right - mi.rcMonitor.left, h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+  SetWindowPos(hwnd, nullptr, mi.rcMonitor.left, mi.rcMonitor.top, w, h + 1,
+               SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
 #else
   (void)window;
 #endif
@@ -37,7 +43,7 @@ void BringToFront(QWidget* window)
   if (!window || !window->isWindow() || !window->isVisible())
     return;
   HWND hwnd = reinterpret_cast<HWND>(window->winId());
-  SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+  SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
   SetForegroundWindow(hwnd);
 #else
   (void)window;
