@@ -1649,14 +1649,11 @@ void BigPictureWindow::Resume()
   m_poll_timer->stop();
   m_anim_timer->stop();
   m_home_was_down = true;
-  emit ResumeRequested();  // the game window comes back first
+  hide();
   if (CoreIsEmulationPaused())
     CoreResumeEmulation();
   m_game_timer->start();
-  QTimer::singleShot(120, this, [this] {
-    if (m_mode == Mode::InGame)
-      hide();
-  });
+  emit ResumeRequested();
 }
 
 void BigPictureWindow::HandlePause(Action action)
@@ -4279,16 +4276,7 @@ void BigPictureWindow::DrawPause(QPainter& painter)
   const qreal k = height() / 1080.0;
   const qreal e = EaseOut(m_overlay_t);
 
-  // The game stays visible behind a dark veil: the paused picture is drawn here too, so the
-  // menu never depends on the window behind showing through.
-  if (!m_pause_bg.isNull())
-  {
-    painter.fillRect(rect(), Qt::black);
-    const QSizeF fit = QSizeF(m_pause_bg.size()).scaled(QSizeF(size()), Qt::KeepAspectRatio);
-    painter.drawPixmap(QRectF((width() - fit.width()) / 2, (height() - fit.height()) / 2,
-                              fit.width(), fit.height()),
-                       m_pause_bg, QRectF(m_pause_bg.rect()));
-  }
+  // The game stays visible behind a dark veil (the window is translucent).
   QColor shade(9, 7, 20);
   shade.setAlphaF(static_cast<float>(0.72 * e));
   painter.fillRect(rect(), shade);

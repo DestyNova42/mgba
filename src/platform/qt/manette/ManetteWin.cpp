@@ -9,6 +9,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <dwmapi.h>
 #endif
 
 namespace ManetteWin
@@ -31,7 +32,12 @@ void KeepOverlaysVisible(QWidget* window)
   // ("exclusive" fullscreen), so the pause menu can be seen over the game.
   const int w = mi.rcMonitor.right - mi.rcMonitor.left, h = mi.rcMonitor.bottom - mi.rcMonitor.top;
   SetWindowPos(hwnd, nullptr, mi.rcMonitor.left, mi.rcMonitor.top, w, h + 1,
-               SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+               SWP_NOZORDER | SWP_NOACTIVATE);
+  // Windows 11 draws a thin frame around windows that are not exactly fullscreen: none here
+  const COLORREF none = 0xFFFFFFFE;  // DWMWA_COLOR_NONE
+  DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, &none, sizeof(none));
+  const int square = 1;              // DWMWCP_DONOTROUND
+  DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &square, sizeof(square));
 #else
   (void)window;
 #endif
