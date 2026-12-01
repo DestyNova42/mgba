@@ -14,6 +14,8 @@
 #include <exception>
 #include <typeinfo>
 
+#include <QByteArray>
+#include <QString>
 #include <QtGlobal>
 
 namespace
@@ -71,7 +73,7 @@ void OnQtMessage(QtMsgType type, const QMessageLogContext&, const QString& text)
 {
   if (type == QtFatalMsg || type == QtCriticalMsg)
   {
-    const QByteArray utf8 = (type == QtFatalMsg ? QStringLiteral("QT FATAL : ") : QStringLiteral("QT : ")) + text;
+    const QByteArray utf8 = QString((type == QtFatalMsg ? QStringLiteral("QT FATAL : ") : QStringLiteral("QT : ")) + text).toUtf8();
     ManetteTrace::Write(utf8.constData());
   }
 }
