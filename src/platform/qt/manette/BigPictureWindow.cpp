@@ -888,6 +888,8 @@ void BigPictureWindow::PollController()
     held |= Bit(int(Action::Back));
   if (pad.buttons & BTN_START)
     held |= Bit(int(Action::Menu));
+  if (pad.buttons & BTN_BACK)
+    held |= Bit(int(Action::NewGame));
   if (pad.buttons & BTN_L)
     held |= Bit(int(Action::PageUp));
   if (pad.buttons & BTN_R)
@@ -1087,6 +1089,9 @@ void BigPictureWindow::keyPressEvent(QKeyEvent* event)
   case Qt::Key_F:
     once(Action::Favorite);
     break;
+  case Qt::Key_N:
+    once(Action::NewGame);
+    break;
   case Qt::Key_S:
     once(Action::Sort);
     break;
@@ -1284,6 +1289,10 @@ void BigPictureWindow::HandleLibrary(Action action)
   case Action::Options:
     if (Selected())
       ActivateHero(HERO_SETTINGS);
+    break;
+  case Action::NewGame:
+    if (const Entry* sel = Selected(); sel && HasResume(*sel))
+      ActivateHero(HERO_NEW);
     break;
   case Action::Back:
     m_audio->Play(Sound::Back);
@@ -2600,6 +2609,8 @@ void BigPictureWindow::DrawHints(QPainter& painter,
       return Action::Sort;
     if (name == QStringLiteral("Start-Pause"))
       return Action::Menu;
+    if (name == QStringLiteral("Select"))
+      return Action::NewGame;
     if (name == QStringLiteral("L"))
       return Action::PageUp;
     if (name == QStringLiteral("R"))
@@ -3387,17 +3398,18 @@ void BigPictureWindow::DrawHero(QPainter& painter, const Entry& sel, qreal left,
       const QString sub = tr("Sauvegarde auto · %1").arg(QLocale().toString(when, QStringLiteral("d MMM, HH:mm")));
       const qreal tw = std::max(QFontMetricsF(f1).horizontalAdvance(tr("Reprendre")),
                                 QFontMetricsF(f2).horizontalAdvance(sub));
-      w = 10 * k + 84 * k + 12 * k + 36 * k + 12 * k + tw + 26 * k;
+      w = 10 * k + 72 * k + 12 * k + 36 * k + 12 * k + tw + 26 * k;
       const QRectF r(bx, y, w, h);
       w = DrawPillButton(painter, bx, y, QString(), QString(), true, 1.0, w);
-      const QRectF thumb(bx + 10 * k, y + 10 * k, 84 * k, h - 20 * k);
+      // the picture at its proportions (GBA 3:2)
+      const QRectF thumb(bx + 10 * k, y + 10 * k, (h - 20 * k) * 1.5, h - 20 * k);
       painter.save();
       QPainterPath clip;
       clip.addRoundedRect(thumb, 10 * k, 10 * k);
       painter.setClipPath(clip);
       const QPixmap& shot = ResumeShot(sel);
       if (!shot.isNull())
-        painter.drawPixmap(thumb, shot, CropToFill(QRectF(shot.rect()), thumb));
+        painter.drawPixmap(thumb, shot, QRectF(shot.rect()));
       else
         painter.fillRect(thumb, SURFACE);
       painter.restore();
@@ -3418,7 +3430,7 @@ void BigPictureWindow::DrawHero(QPainter& painter, const Entry& sel, qreal left,
     {
       const bool primary = b == HERO_PLAY;
       const QString icon = b == HERO_PLAY ? QStringLiteral("A") :
-                           b == HERO_NEW  ? QStringLiteral("Start-Pause") :
+                           b == HERO_NEW  ? QStringLiteral("Select") :
                            b == HERO_SETTINGS ? QStringLiteral("X") :
                                                 QStringLiteral("Y");
       const QString label = b == HERO_PLAY     ? tr("Jouer") :
@@ -3475,15 +3487,17 @@ void BigPictureWindow::DrawCoverShelf(QPainter& painter)
     return;
 
   const bool resume = HasResume(*sel);
-  DrawHero(painter, *sel, left, 216 * k, resume ? 800 * k : 980 * k);
+  DrawHero(painter, *sel, left, 216 * k, resume ? width() - left - 80 * k - 388 * k * 1.5 - 40 * k : 980 * k);
   if (resume)
   {
-    const qreal chh = 388 * k, cw = chh * 4.0 / 3.0;
+    // the card has the proportions of the picture (GBA 3:2, Game Boy 10:9): nothing cut
+    const QPixmap& shot = ResumeShot(*sel);
+    const qreal aspect = shot.isNull() || shot.height() == 0 ?
+                             1.5 :
+                             std::clamp<qreal>(qreal(shot.width()) / shot.height(), 1.0, 1.8);
+    const qreal chh = 388 * k, cw = chh * aspect;
     const QRectF card(width() - 80 * k - cw, 168 * k, cw, chh);
     DrawResumeCard(painter, *sel, card);
-    const QRectF spot(left + 900 * k, 170 * k, card.left() - left - 920 * k, 380 * k);
-    if (spot.width() > 250 * k)
-      DrawShowcase(painter, *sel, spot);
   }
   else
   {
@@ -4689,8 +4703,8 @@ void BigPictureWindow::DrawResumeCard(QPainter& painter, const Entry& sel, const
   const QPixmap& shot = ResumeShot(sel);
   if (!shot.isNull())
   {
-    // The card has the game's proportions (4:3 or 16:9)
-    painter.drawPixmap(r, shot, CropToFill(QRectF(shot.rect()), r));
+    // The card has the proportions of the picture: the whole screen of the game
+    painter.drawPixmap(r, shot, QRectF(shot.rect()));
   }
   else
   {

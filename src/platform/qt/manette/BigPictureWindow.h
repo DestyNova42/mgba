@@ -122,6 +122,7 @@ private:
     Favorite,  // Y
     Options,   // X
     Sort,      // Z
+    NewGame,   // Select: new game (when there is a resume point)
     Count,
   };
 
