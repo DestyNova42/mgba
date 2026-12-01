@@ -594,6 +594,7 @@ void BigPictureWindow::Open()
   m_resume_known.clear();
   m_resume_shot_path.clear();
   m_audio->EnsureStream();
+  m_blank = false;
   m_active = true;
   m_game_timer->stop();
   // Ignore buttons that are still held (e.g. the one used to quit the game).
@@ -630,7 +631,7 @@ void BigPictureWindow::Suspend()
   m_poll_timer->stop();
   m_anim_timer->stop();
   m_audio->StopMusic();
-  hide();
+  HideClean();
 }
 
 void BigPictureWindow::Close()
@@ -668,7 +669,7 @@ void BigPictureWindow::OnEmulationStarted()
       QTimer::singleShot(120, this, [state] {
         if (!CoreIsEmulationPaused())
           return;
-        CoreLoadSaveState(std::filesystem::path(state.toStdString()));
+        CoreLoadSaveState(std::filesystem::path(state.toStdWString()));
         CoreResumeEmulation();
       });
     });
@@ -1592,7 +1593,7 @@ QString BigPictureWindow::SlotThumbPath(int slot) const
   std::filesystem::path path;
   if (!CoreGetSaveStatePath(slot, path))
     return {};
-  return QString::fromStdString(path.string()) + QStringLiteral(".png");
+  return QString::fromStdWString(path.wstring()) + QStringLiteral(".png");
 }
 
 void BigPictureWindow::LoadSlotThumbs()
@@ -1619,10 +1620,12 @@ void BigPictureWindow::OpenPause()
   m_pause_settings = false;
   m_prev_held = ~0u;
   m_last_tick = m_clock.elapsed();
+  m_blank = false;
   showFullScreen();
   raise();
   activateWindow();
   setFocus();
+  repaint();  // the menu at once, not at the next tick
   m_poll_timer->start();
   m_anim_timer->start();
   m_audio->Play(Sound::MenuOpen);
@@ -1649,7 +1652,7 @@ void BigPictureWindow::Resume()
   m_poll_timer->stop();
   m_anim_timer->stop();
   m_home_was_down = true;
-  hide();
+  HideClean();
   if (CoreIsEmulationPaused())
     CoreResumeEmulation();
   m_game_timer->start();
@@ -1757,7 +1760,7 @@ void BigPictureWindow::HandlePause(Action action)
           QDateTime::currentDateTime().toString(QStringLiteral(" yyyy-MM-dd HH-mm-ss")) +
           QStringLiteral(".png");
       const QString out =
-          QString::fromStdString(CoreGetScreenshotDirectory().string()) + QStringLiteral("/") + name;
+          QString::fromStdWString(CoreGetScreenshotDirectory().wstring()) + QStringLiteral("/") + name;
       if (QFile::copy(PauseShotPath(), out))
       {
         m_audio->Play(Sound::Confirm);
@@ -2785,8 +2788,24 @@ void BigPictureWindow::DrawToast(QPainter& painter)
 
 // ================================================================== frame composition
 
+// Before the window is hidden, its picture is emptied: shown again, a window first displays
+// what it showed last, and the old picture would flash for an instant.
+void BigPictureWindow::HideClean()
+{
+  m_blank = true;
+  repaint();
+  hide();
+}
+
 void BigPictureWindow::paintEvent(QPaintEvent*)
 {
+  if (m_blank)
+  {
+    QPainter clear(this);
+    clear.setCompositionMode(QPainter::CompositionMode_Source);
+    clear.fillRect(rect(), Qt::transparent);
+    return;
+  }
   m_hits.clear();
   m_swap_menu_buttons =
       ManetteQSettings().value(QStringLiteral("swap_menu_buttons"), false).toBool();
@@ -4441,7 +4460,7 @@ void BigPictureWindow::DrawPause(QPainter& painter)
       std::filesystem::path state_path;
       if (CoreGetSaveStatePath(s, state_path))
       {
-        const QFileInfo info(QString::fromStdString(state_path.string()));
+        const QFileInfo info(QString::fromStdWString(state_path.wstring()));
         if (info.exists())
           when = static_cast<u64>(info.lastModified().toSecsSinceEpoch());
       }
@@ -4723,7 +4742,7 @@ void BigPictureWindow::SaveResume()
   // Written by the emulation thread at its next frame: let it run behind the black veil.
   QFile::remove(ResumeStatePath(id));
   // Asked while the game is paused, written by the emulation thread at its next frame.
-  if (CoreSaveState(std::filesystem::path(ResumeStatePath(id).toStdString())))
+  if (CoreSaveState(std::filesystem::path(ResumeStatePath(id).toStdWString())))
   {
     // the game is only stopped once the file is fully written
     m_resume_wait_path = ResumeStatePath(id);
@@ -5042,7 +5061,7 @@ void BigPictureWindow::OpenGallery()
   m_shot_full_path.clear();
   m_shot_full = {};
   std::vector<std::pair<qint64, QString>> found;
-  QDirIterator it(QString::fromStdString(CoreGetScreenshotDirectory().string()),
+  QDirIterator it(QString::fromStdWString(CoreGetScreenshotDirectory().wstring()),
                   {QStringLiteral("*.png"), QStringLiteral("*.jpg")}, QDir::Files,
                   QDirIterator::Subdirectories);
   while (it.hasNext())

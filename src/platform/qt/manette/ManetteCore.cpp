@@ -89,16 +89,16 @@ bool CoreSaveState(const std::filesystem::path& file) {
 	if (!s_controller) {
 		return false;
 	}
-	QDir().mkpath(QFileInfo(QString::fromStdString(file.string())).absolutePath());
-	s_controller->saveState(QString::fromStdString(file.string()));
+	QDir().mkpath(QFileInfo(QString::fromStdWString(file.wstring())).absolutePath());
+	s_controller->saveState(QString::fromStdWString(file.wstring()));
 	return true;
 }
 
 bool CoreLoadSaveState(const std::filesystem::path& file) {
-	if (!s_controller || !QFileInfo::exists(QString::fromStdString(file.string()))) {
+	if (!s_controller || !QFileInfo::exists(QString::fromStdWString(file.wstring()))) {
 		return false;
 	}
-	s_controller->loadState(QString::fromStdString(file.string()));
+	s_controller->loadState(QString::fromStdWString(file.wstring()));
 	return true;
 }
 
@@ -137,10 +137,14 @@ bool CoreGetSaveStatePath(int slot, std::filesystem::path& path) {
 		dir = s_config->getOption("savestatePath");
 	}
 	if (dir.isEmpty()) {
-		dir = QFileInfo(s_controller->path()).absolutePath();
+		// (path() is only the file name; the folder of the game is baseDirectory())
+		dir = s_controller->baseDirectory();
+		if (dir.isEmpty() || !QFileInfo(dir).isDir()) {
+			dir = QFileInfo(s_controller->path()).absolutePath();
+		}
 	}
 	const QString name = QString::fromUtf8(core->dirs.baseName) + QStringLiteral(".ss%1").arg(slot);
-	path = std::filesystem::path(QDir(dir).filePath(name).toStdString());
+	path = std::filesystem::path(QDir(dir).filePath(name).toStdWString());
 	return true;
 }
 
@@ -152,7 +156,7 @@ QImage CoreGetFrame() {
 }
 
 std::filesystem::path CoreGetUserDataDirectory() {
-	return std::filesystem::path(ConfigController::configDir().toStdString());
+	return std::filesystem::path(ConfigController::configDir().toStdWString());
 }
 
 std::filesystem::path CoreGetScreenshotDirectory() {
@@ -164,5 +168,5 @@ std::filesystem::path CoreGetScreenshotDirectory() {
 		dir = QDir(ConfigController::configDir()).filePath(QStringLiteral("screenshots"));
 	}
 	QDir().mkpath(dir);
-	return std::filesystem::path(dir.toStdString());
+	return std::filesystem::path(dir.toStdWString());
 }

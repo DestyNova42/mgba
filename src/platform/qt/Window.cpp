@@ -2579,6 +2579,7 @@ void Window::setupManette() {
 		if (m_controller) {
 			m_controller->setPaused(false);
 		}
+		ManetteWin::Restore(this);
 		showNormal();
 		raise();
 		activateWindow();

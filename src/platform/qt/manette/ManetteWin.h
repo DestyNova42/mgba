@@ -13,6 +13,8 @@ namespace ManetteWin
 // windows (the pause menu) are not seen over it. Made one line taller than the screen, it
 // stays an ordinary window for Windows. Elsewhere: nothing.
 void KeepOverlaysVisible(QWidget* window);
+// Back to an ordinary window (classic interface)
+void Restore(QWidget* window);
 // Windows: puts a window above every other (topmost) and gives it the focus.
 void BringToFront(QWidget* window);
 }

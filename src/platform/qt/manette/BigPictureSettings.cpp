@@ -866,7 +866,7 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
     c.items.push_back(folder(Tr("Sauvegardes"), "savegamePath", Tr("À côté de chaque jeu.")));
     c.items.push_back(folder(Tr("États"), "savestatePath", Tr("À côté de chaque jeu.")));
     c.items.push_back(folder(Tr("Captures d'écran"), "screenshotPath",
-                             QString::fromStdString(CoreGetScreenshotDirectory().string())));
+                             QString::fromStdWString(CoreGetScreenshotDirectory().wstring())));
     c.items.push_back(folder(Tr("Patchs"), "patchPath",
                              Tr("À côté de chaque jeu (.ips, .ups, .bps au même nom).")));
     c.items.push_back(folder(Tr("Codes de triche"), "cheatsPath", Tr("À côté de chaque jeu.")));
