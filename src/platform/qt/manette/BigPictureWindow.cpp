@@ -14,6 +14,7 @@
 #include "ManetteGlyphs.h"
 #include "ManetteRemap.h"
 #include "ManetteTrace.h"
+#include "ManetteWin.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1582,6 +1583,7 @@ void BigPictureWindow::OpenPause()
       {
         raise();
         activateWindow();
+        ManetteWin::BringToFront(this);
       }
     });
   }

@@ -30,4 +30,17 @@ void KeepOverlaysVisible(QWidget* window)
   (void)window;
 #endif
 }
+
+void BringToFront(QWidget* window)
+{
+#ifdef _WIN32
+  if (!window || !window->isWindow() || !window->isVisible())
+    return;
+  HWND hwnd = reinterpret_cast<HWND>(window->winId());
+  SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+  SetForegroundWindow(hwnd);
+#else
+  (void)window;
+#endif
+}
 }  // namespace ManetteWin
