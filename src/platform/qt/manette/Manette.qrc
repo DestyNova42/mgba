@@ -1,6 +1,7 @@
 <RCC>
   <qresource prefix="/Manette">
     <file alias="Fonts/Inter.ttf">Resource/Fonts/Inter.ttf</file>
+    <file alias="Fonts/GameCube.ttf">Resource/Fonts/GameCube.ttf</file>
     <file alias="Fonts/SpaceGrotesk.ttf">Resource/Fonts/SpaceGrotesk.ttf</file>
     <file alias="Cartridges/gba_front.png">Resource/Cartridges/gba_front.png</file>
     <file alias="Models/gba_cartridge.glb">Resource/Models/gba_cartridge.glb</file>

@@ -317,12 +317,23 @@ void DrawCubeLogo(QPainter& painter, const QPointF& c, qreal s, qreal opacity = 
 }
 
 // "mGBA" in heavy slanted letters with a slight extrusion
+QString g_logo_family;  // GameCube.ttf: the lettering of the logo
+
 void DrawWordmark(QPainter& painter, const QFont& base, const QRectF& r, Qt::Alignment align,
                   const QColor& face, qreal depth, qreal opacity = 1.0)
 {
   QFont font = base;
-  font.setItalic(true);
-  font.setWeight(QFont::Black);
+  if (!g_logo_family.isEmpty())
+  {
+    font = QFont(g_logo_family);
+    font.setPixelSize(std::max(1, int(base.pixelSize() * 0.92)));
+    font.setHintingPreference(QFont::PreferNoHinting);
+  }
+  else
+  {
+    font.setItalic(true);
+    font.setWeight(QFont::Black);
+  }
   painter.save();
   painter.setFont(font);
   painter.setOpacity(painter.opacity() * opacity);
@@ -397,6 +408,7 @@ BigPictureWindow::BigPictureWindow(QWidget* parent) : QWidget(parent)
   };
   m_display_family = load_font(QStringLiteral("SpaceGrotesk.ttf"));
   m_text_family = load_font(QStringLiteral("Inter.ttf"));
+  g_logo_family = load_font(QStringLiteral("GameCube.ttf"));
 
   const QStringList favorites =
       ManetteQSettings().value(QStringLiteral("favorites")).toStringList();
