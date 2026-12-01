@@ -41,7 +41,7 @@ jobs:
           sudo cmake --install ../SDL3/build
       - name: Build mGBA
         run: |
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
             -DSDL_VERSION=3 -DUSE_FFMPEG=OFF -DUSE_DISCORD_RPC=OFF -DBUILD_SDL=ON -DBUILD_QT=ON \
             -DBUILD_UPDATER=OFF -DSKIP_GIT=ON -DDATADIR=../share/mgba \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
@@ -60,6 +60,7 @@ jobs:
           curl -fsSL -o linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
           chmod +x linuxdeploy linuxdeploy-plugin-qt
           export APPIMAGE_EXTRACT_AND_RUN=1 QMAKE=/usr/lib/qt6/bin/qmake
+          export LD_LIBRARY_PATH="$PWD/AppDir/usr/lib"
           export EXTRA_QT_PLUGINS="waylandcompositor;multimedia"
           export LDAI_OUTPUT=mGBA-Manette-x86_64.AppImage
           ./linuxdeploy --appdir AppDir --plugin qt --output appimage \
