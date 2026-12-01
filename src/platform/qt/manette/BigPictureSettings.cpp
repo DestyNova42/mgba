@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include <QCoreApplication>
@@ -90,7 +91,7 @@ Item Toggle(const QString& label, const QString& help, std::function<bool()> get
 }
 
 Item Choice(const QString& label, const QString& help, std::vector<QString> options,
-            std::function<int()> get, std::function<void(int)> set)
+            std::function<int()> get, std::function<void(int)> set, bool wrap = true)
 {
   Item item;
   item.label = label;
@@ -101,9 +102,13 @@ Item Choice(const QString& label, const QString& help, std::vector<QString> opti
     const int i = std::clamp(get(), 0, static_cast<int>(opts->size()) - 1);
     return (*opts)[i];
   };
-  item.change = [opts, get, set](int dir) {
+  item.change = [opts, get, set, wrap](int dir) {
     const int n = static_cast<int>(opts->size());
-    set((std::clamp(get(), 0, n - 1) + dir + n) % n);
+    const int cur = std::clamp(get(), 0, n - 1);
+    // numbers stop at their ends (100 % then 0 % would be a nasty surprise)
+    const int next = wrap ? (cur + dir + n) % n : std::clamp(cur + dir, 0, n - 1);
+    if (next != cur)
+      set(next);
   };
   item.activate = [change = item.change] { change(1); };
   return item;
@@ -113,7 +118,7 @@ Item Choice(const QString& label, const QString& help, std::vector<QString> opti
 template <typename T>
 Item ValueChoice(const QString& label, const QString& help,
                  std::vector<std::pair<T, QString>> options, std::function<T()> get,
-                 std::function<void(T)> set)
+                 std::function<void(T)> set, bool wrap = true)
 {
   std::vector<QString> names;
   for (const auto& o : options)
@@ -130,7 +135,7 @@ Item ValueChoice(const QString& label, const QString& help,
         }
         return 0;
       },
-      [opts, set](int i) { set((*opts)[i].first); });
+      [opts, set](int i) { set((*opts)[i].first); }, wrap);
 }
 
 Item Action(const QString& label, const QString& help, std::function<void()> fn)
@@ -210,7 +215,8 @@ Item OptChoice(const QString& label, const QString& help, const char* key, T def
         if (ConfigController* c = Cfg())
           c->setOption(key, QVariant(v));
         apply();
-      });
+      },
+      !std::is_arithmetic_v<T>);
 }
 
 std::vector<std::pair<int, QString>> Percent(int from, int to, int step, int scale)
@@ -322,6 +328,10 @@ bool StartInControllerMode()
 Glyphs GetGlyphs()
 {
   return static_cast<Glyphs>(std::clamp(Pref("glyphs", 0), 0, 3));
+}
+bool ShowBoxArt()
+{
+  return Q().value(QStringLiteral("art"), 0).toInt() == 1;
 }
 bool Cartridge3D()
 {
@@ -489,6 +499,12 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
                                  Tr("Cartouches en rangée, ou liste."),
                                  QStringLiteral("view"), {Tr("Cartouches"), Tr("Liste")}, 0,
                                  changed));
+    c.items.push_back(PrefChoice(Tr("Illustration des jeux"),
+                                 Tr("Cartouches avec leur étiquette, ou jaquettes comme dans les "
+                                    "autres émulateurs (boîtes occidentales ou japonaises, à leur "
+                                    "format)."),
+                                 QStringLiteral("art"), {Tr("Cartouches"), Tr("Jaquettes")}, 0,
+                                 changed));
     c.items.push_back(PrefToggle(Tr("Cartouche en 3D"),
                                  Tr("La cartouche du jeu sélectionné tourne en 3D, avec son "
                                     "étiquette."),
@@ -535,7 +551,8 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
           Q().setValue(QStringLiteral("music_volume"), v * 10);
           if (changed)
             changed();
-        }));
+        },
+        false));
     c.items.push_back(Choice(
         Tr("Volume des effets sonores"), {},
         {Tr("0 %"), Tr("10 %"), Tr("20 %"), Tr("30 %"), Tr("40 %"), Tr("50 %"), Tr("60 %"),
@@ -545,7 +562,8 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
           Q().setValue(QStringLiteral("sfx_volume"), v * 10);
           if (changed)
             changed();
-        }));
+        },
+        false));
     c.items.push_back(PrefToggle(Tr("Démarrer mGBA en mode manette"), {},
                                  QStringLiteral("onstart"), true, nullptr));
     cats.push_back(std::move(c));
@@ -589,9 +607,9 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
                                  Tr("En quittant un jeu, une sauvegarde automatique permet de "
                                     "reprendre exactement où tu en étais."),
                                  QStringLiteral("resume"), true, nullptr));
-    c.items.push_back(PrefToggle(Tr("Télécharger les logos des jeux"),
-                                 Tr("Depuis libretro-thumbnails, pour les étiquettes faites "
-                                    "automatiquement quand il n'y a pas la vraie. Jamais de jaquette."),
+    c.items.push_back(PrefToggle(Tr("Télécharger les jaquettes et les logos"),
+                                 Tr("Depuis libretro-thumbnails : les jaquettes, et les logos des "
+                                    "étiquettes faites automatiquement quand il n'y a pas la vraie."),
                                  QStringLiteral("download_covers"), true, refresh));
     c.items.push_back(Action(Tr("Dossier des étiquettes"),
                              Tr("Mets les images d'étiquettes dans Manette/Etiquettes, au nom du "
@@ -889,7 +907,7 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
             for (const char* key :
                  {"view", "sort", "theme", "effect", "swap_menu_buttons", "transition", "intro",
                   "intro_style", "music", "music_volume", "sfx_volume", "onstart", "resume",
-                  "download_covers", "menu_button", "glyphs", "cartridge_3d"})
+                  "download_covers", "menu_button", "glyphs", "cartridge_3d", "art"})
             {
               Q().remove(QString::fromLatin1(key));
             }
@@ -917,15 +935,31 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
 
 std::vector<BigPictureSettingCategory> BuildBigPictureQuickSettings(const BigPictureSettingsHost& host)
 {
-  std::vector<BigPictureSettingCategory> cats;
-  BigPictureSettingCategory s{Tr("Son"), {}};
-  AddSound(s.items, host, true);
-  cats.push_back(std::move(s));
-  BigPictureSettingCategory v{Tr("Vidéo"), {}};
-  AddVideo(v.items, host, true);
-  cats.push_back(std::move(v));
-  BigPictureSettingCategory f{Tr("Avance rapide et retour"), {}};
-  AddSpeed(f.items, host);
-  cats.push_back(std::move(f));
-  return cats;
+  // One list with what is changed most often during a game
+  BigPictureSettingCategory q{Tr("Réglages rapides"), {}};
+  AddSound(q.items, host, true);
+  AddVideo(q.items, host, true);
+  {
+    std::vector<Item> speed;
+    AddSpeed(speed, host);
+    q.items.push_back(speed[1]);  // fast forward, held button
+    q.items.push_back(speed[2]);  // rewind
+  }
+  const Apply apply{host.apply_config};
+  q.items.push_back(OptToggle(Tr("Afficher les images par seconde"), {}, "showFps", false, apply));
+#ifdef M_CORE_GB
+  {
+    BigPictureSettingCategory all{QString(), {}};
+    // the palette of Game Boy games, if it is used
+    for (const auto& cat : BuildBigPictureSettings(host))
+    {
+      for (const auto& item : cat.items)
+      {
+        if (item.colors)
+          q.items.push_back(item);
+      }
+    }
+  }
+#endif
+  return {q};
 }

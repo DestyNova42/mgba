@@ -84,6 +84,8 @@ public:
 
   // Esc / the "Stop" hotkey during a game: quit with a resume point. False if not in a game.
   bool QuitFromHotkey();
+  // F1 during a game: the pause menu. False if not in a game.
+  bool PauseFromHotkey();
 
 signals:
   void LaunchRequested(const QString& path, const QString& savestate);
@@ -273,6 +275,7 @@ private:
   void DrawList(QPainter& painter);
   void DrawEmpty(QPainter& painter);
   void DrawSettings(QPainter& painter, qreal top);
+  void DrawQuickSettings(QPainter& painter);
   void DrawMenu(QPainter& painter);
   void DrawDialog(QPainter& painter, const QString& title,
                   const std::vector<std::pair<QString, QString>>& hints);
@@ -280,6 +283,7 @@ private:
   void DrawToast(QPainter& painter);
 
   QPixmap CoverFor(const Entry& entry, const QSize& size);
+  QPixmap BoxArtFor(const Entry& entry, const QSize& slot);
   // cartridges and labels
   QRectF CartridgeRect(const ManetteGame& g, const QRectF& slot) const;
   QPainterPath CartridgePath(const ManetteGame& g, const QRectF& rect) const;

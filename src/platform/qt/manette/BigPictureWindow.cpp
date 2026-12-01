@@ -656,7 +656,8 @@ void BigPictureWindow::OnEmulationPaused(bool paused)
     return;
   }
   m_play_started = m_clock.elapsed();
-  if (m_mode == Mode::Pause)
+  // (a late signal of an earlier resume must not close a pause menu opened since)
+  if (m_mode == Mode::Pause && !CoreIsEmulationPaused())
   {
     // Resumed from elsewhere (hotkey): close the pause menu.
     m_mode = Mode::InGame;
@@ -981,6 +982,14 @@ void BigPictureWindow::PollInGame()
   if (open && !m_home_was_down)
     OpenPause();
   m_home_was_down = open;
+}
+
+bool BigPictureWindow::PauseFromHotkey()
+{
+  if (!m_active || m_mode != Mode::InGame || !CoreIsEmulationRunning())
+    return false;
+  OpenPause();
+  return true;
 }
 
 bool BigPictureWindow::QuitFromHotkey()
@@ -1418,10 +1427,26 @@ void BigPictureWindow::HandleSettings(Action action)
                                                                       Sound::Toggle);
     break;
   case Action::Back:
-    m_settings_in_items = false;
     m_audio->Play(Sound::Back);
     SaveBigPictureSettings();
+    if (m_quick)
+    {
+      // quick settings: straight back to the pause menu
+      m_pause_settings = false;
+      m_quick = false;
+      m_settings_in_items = false;
+      break;
+    }
+    m_settings_in_items = false;
     // back to the list of categories (B once more closes the settings)
+    break;
+  case Action::Menu:
+    if (m_quick)
+    {
+      SaveBigPictureSettings();
+      m_audio->Play(Sound::Confirm);
+      Resume();
+    }
     break;
   case Action::Options:
     if (item.clear)
@@ -1847,8 +1872,34 @@ QString BigPictureWindow::CoverFile(const Entry& entry) const
   return {};
 }
 
-// Picture of a game for the small places (list, loading, statistics): its cartridge, with
-// its real label. Never box art.
+// Box art, at its own proportions (Western boxes are wider than Japanese ones), fitted in
+// the slot. Null when it is not there (yet): it is downloaded in the background.
+QPixmap BigPictureWindow::BoxArtFor(const Entry& entry, const QSize& slot)
+{
+  const QString key = QStringLiteral("box:") + entry.path +
+                      QStringLiteral("@%1x%2").arg(slot.width()).arg(slot.height());
+  const auto it = m_cover_cache.constFind(key);
+  if (it != m_cover_cache.constEnd())
+    return *it;
+  const QString file = CoverFile(entry);
+  if (file.isEmpty())
+  {
+    DownloadCover(entry);
+    return {};
+  }
+  QImage image(file);
+  if (image.isNull())
+    return {};
+  const qreal dpr = devicePixelRatioF();
+  const QSize fit = (QSizeF(image.size()).scaled(QSizeF(slot), Qt::KeepAspectRatio) * dpr).toSize();
+  QPixmap pix = QPixmap::fromImage(image.scaled(fit, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+  pix.setDevicePixelRatio(dpr);
+  m_cover_cache.insert(key, pix);
+  return pix;
+}
+
+// Picture of a game for the small places (list, loading, statistics): its box art if chosen,
+// otherwise its cartridge with its label.
 QPixmap BigPictureWindow::CoverFor(const Entry& entry, const QSize& size)
 {
   const qreal dpr = devicePixelRatioF();
@@ -1856,12 +1907,23 @@ QPixmap BigPictureWindow::CoverFor(const Entry& entry, const QSize& size)
   pix.setDevicePixelRatio(dpr);
   pix.fill(Qt::transparent);
   const QRectF slot(QPointF(0, 0), QSizeF(size));
+  QPainter p(&pix);
+  p.setRenderHint(QPainter::SmoothPixmapTransform);
+  if (BigPicturePrefs::ShowBoxArt())
+  {
+    const QPixmap box = BoxArtFor(entry, size);
+    if (!box.isNull())
+    {
+      QRectF r(QPointF(0, 0), QSizeF(box.size()) / box.devicePixelRatio());
+      r.moveCenter(slot.center());
+      p.drawPixmap(r, box, QRectF(box.rect()));
+      return pix;
+    }
+  }
   QRectF cart = CartridgeRect(*entry.game, slot.adjusted(size.width() * 0.04, size.height() * 0.04,
                                                          -size.width() * 0.04, -size.height() * 0.04));
   cart.moveCenter(slot.center());
   const QPixmap c = CartridgeFor(entry, cart.size().toSize());
-  QPainter p(&pix);
-  p.setRenderHint(QPainter::SmoothPixmapTransform);
   p.drawPixmap(cart, c, QRectF(c.rect()));
   return pix;
 }
@@ -2052,7 +2114,7 @@ bool IsGB(const ManetteGame& g)
 // Front of the cartridge: Game Boy Advance 57.5 x 35 mm, Game Boy 57 x 65 mm
 qreal CartAspect(const ManetteGame& g)
 {
-  return IsGB(g) ? 57.0 / 65.0 : 57.5 / 35.0;
+  return IsGB(g) ? 57.0 / 65.0 : 1000.0 / 574.0;  // GBA: the picture of the cartridge
 }
 // Label: part of the front, and its own proportions
 QRectF LabelArea(const ManetteGame& g, const QRectF& r)
@@ -2060,8 +2122,9 @@ QRectF LabelArea(const ManetteGame& g, const QRectF& r)
   if (IsGB(g))
     return QRectF(r.left() + r.width() * 0.10, r.top() + r.height() * 0.30, r.width() * 0.80,
                   r.height() * 0.62);
-  return QRectF(r.left() + r.width() * 0.11, r.top() + r.height() * 0.27, r.width() * 0.78,
-                r.height() * 0.66);
+  // where the label sits on the picture of the cartridge (Resource/Cartridges/gba_front.png)
+  return QRectF(r.left() + r.width() * 0.134, r.top() + r.height() * (130.0 / 574.0),
+                r.width() * 0.732, r.height() * (373.0 / 574.0));
 }
 QSize LabelSize(const ManetteGame& g)
 {
@@ -2105,21 +2168,8 @@ QPainterPath BigPictureWindow::CartridgePath(const ManetteGame& g, const QRectF&
     p.quadTo(r.left(), r.top(), r.left() + rad, r.top());
     return p;
   }
-  // GBA: a raised top edge, slightly narrower than the body
-  const qreal top = r.height() * 0.1, inset = r.width() * 0.035;
-  p.moveTo(r.left() + inset + rad, r.top());
-  p.lineTo(r.right() - inset - rad, r.top());
-  p.quadTo(r.right() - inset, r.top(), r.right() - inset, r.top() + rad);
-  p.lineTo(r.right() - inset, r.top() + top);
-  p.lineTo(r.right(), r.top() + top);
-  p.lineTo(r.right(), r.bottom() - rad);
-  p.quadTo(r.right(), r.bottom(), r.right() - rad, r.bottom());
-  p.lineTo(r.left() + rad, r.bottom());
-  p.quadTo(r.left(), r.bottom(), r.left(), r.bottom() - rad);
-  p.lineTo(r.left(), r.top() + top);
-  p.lineTo(r.left() + inset, r.top() + top);
-  p.lineTo(r.left() + inset, r.top() + rad);
-  p.quadTo(r.left() + inset, r.top(), r.left() + inset + rad, r.top());
+  // GBA: the outline of the picture
+  p.addRoundedRect(r, r.width() * 0.035, r.width() * 0.035);
   return p;
 }
 
@@ -2183,16 +2233,27 @@ QImage BigPictureWindow::LabelFor(const Entry& entry)
   sheen.setColorAt(0.5, QColor(255, 255, 255, 0));
   p.fillRect(all, sheen);
 
-  // band at the top: console and code, like the printed labels
-  const qreal band = size.height() * (IsGB(g) ? 0.12 : 0.16);
-  p.fillRect(QRectF(0, 0, size.width(), band), QColor(16, 16, 22, 215));
-  QFont small = Font(true, int(band * 0.5), 700);
+  // Game Boy: band at the top with the console and the code, like the printed labels.
+  // Game Boy Advance: the console is moulded on the cartridge, the code sits bottom right.
+  const qreal band = IsGB(g) ? size.height() * 0.12 : 0;
+  if (!IsGB(g) && !g.internal_code.empty())
+  {
+    QFont code = Font(false, int(size.height() * 0.07), 600);
+    p.setFont(code);
+    p.setPen(QColor(255, 255, 255, 230));
+    p.drawText(QRectF(0, 0, size.width() - size.height() * 0.06, size.height() - size.height() * 0.04),
+               Qt::AlignRight | Qt::AlignBottom, QString::fromStdString(g.internal_code));
+  }
+  if (band > 0)
+    p.fillRect(QRectF(0, 0, size.width(), band), QColor(16, 16, 22, 215));
+  QFont small = Font(true, std::max(1, int(band * 0.5)), 700);
   small.setLetterSpacing(QFont::AbsoluteSpacing, band * 0.06);
   p.setFont(small);
   p.setPen(QColor(240, 240, 246));
-  p.drawText(QRectF(band * 0.5, 0, size.width() - band, band), Qt::AlignVCenter | Qt::AlignLeft,
-             PlatformName(g).toUpper());
-  if (!g.internal_code.empty())
+  if (band > 0)
+    p.drawText(QRectF(band * 0.5, 0, size.width() - band, band), Qt::AlignVCenter | Qt::AlignLeft,
+               PlatformName(g).toUpper());
+  if (band > 0 && !g.internal_code.empty())
   {
     p.setFont(Font(false, int(band * 0.42), 600));
     p.setPen(QColor(200, 200, 210));
@@ -2201,7 +2262,7 @@ QImage BigPictureWindow::LabelFor(const Entry& entry)
   }
 
   const QRectF art(size.width() * 0.07, band + size.height() * 0.06, size.width() * 0.86,
-                   size.height() - band - size.height() * 0.12);
+                   size.height() - band - size.height() * (IsGB(g) ? 0.12 : 0.2));
   QImage logo(ManetteDataDir(QStringLiteral("Logos")) + QLatin1Char('/') +
               QString::fromStdString(g.GetGameID()) + QStringLiteral(".png"));
   if (logo.isNull())
@@ -2265,6 +2326,26 @@ QPixmap BigPictureWindow::CartridgeFor(const Entry& entry, const QSize& slot)
   p.setRenderHint(QPainter::Antialiasing);
   p.setRenderHint(QPainter::SmoothPixmapTransform);
   const QRectF body(0, 0, r.width(), r.height());
+  if (!IsGB(g))
+  {
+    static const QImage front(QStringLiteral(":/Manette/Cartridges/gba_front.png"));
+    p.drawImage(body, front);
+    const QRectF label_r = LabelArea(g, body);
+    QPainterPath lab;
+    lab.addRoundedRect(label_r, r.width() * 0.012, r.width() * 0.012);
+    p.save();
+    p.setClipPath(lab);
+    const QImage label = LabelFor(entry);
+    p.drawImage(label_r, label, CropToFill(QRectF(label.rect()), label_r));
+    QLinearGradient gloss(label_r.topLeft(), label_r.bottomRight());
+    gloss.setColorAt(0, QColor(255, 255, 255, 40));
+    gloss.setColorAt(0.45, QColor(255, 255, 255, 0));
+    p.fillRect(label_r, gloss);
+    p.restore();
+    p.end();
+    m_cover_cache.insert(key, pix);
+    return pix;
+  }
   const QPainterPath path = CartridgePath(g, body);
   // plastic: grey (GBA, Game Boy), black (Game Boy Color only games)
   const QColor plastic = IsGB(g) ? (g.color ? QColor(40, 40, 46) : QColor(152, 150, 156)) :
@@ -2328,6 +2409,28 @@ void BigPictureWindow::DrawShowcase(QPainter& painter, const Entry& sel, const Q
   glow.setColorAt(1, gc);
   painter.fillRect(area.adjusted(-80 * k, -60 * k, 80 * k, 60 * k), glow);
 
+  if (BigPicturePrefs::ShowBoxArt())
+  {
+    const QRectF slot = area.adjusted(area.width() * 0.1, area.height() * 0.04, -area.width() * 0.1,
+                                      -area.height() * 0.06);
+    const QPixmap box = BoxArtFor(sel, slot.size().toSize());
+    if (!box.isNull())
+    {
+      const QSizeF bs = QSizeF(box.size()) / box.devicePixelRatio();
+      const qreal bob = std::sin(m_time * 1.1) * 5 * k;
+      const QRectF br(slot.center().x() - bs.width() / 2, slot.center().y() - bs.height() / 2 + bob,
+                      bs.width(), bs.height());
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(QColor(0, 0, 0, 90));
+      painter.drawRoundedRect(br.translated(10 * k, 14 * k), 10 * k, 10 * k);
+      QPainterPath clip;
+      clip.addRoundedRect(br, 8 * k, 8 * k);
+      painter.setClipPath(clip);
+      painter.drawPixmap(br, box, QRectF(box.rect()));
+      painter.restore();
+      return;
+    }
+  }
   const bool use3d = BigPicturePrefs::Cartridge3D() && !IsGB(*sel.game) && m_cartridge &&
                      m_cartridge->Available();
   if (use3d)
@@ -3432,8 +3535,9 @@ void BigPictureWindow::DrawCoverShelf(QPainter& painter)
   }
 
   // Game Boy Advance cartridges are wider than tall
-  const qreal cw = 300 * k, ch = 196 * k;
-  const qreal extra_w = 46 * k, extra_h = 30 * k;
+  const bool box_mode = BigPicturePrefs::ShowBoxArt();
+  const qreal cw = (box_mode ? 236 : 300) * k, ch = (box_mode ? 236 : 196) * k;
+  const qreal extra_w = (box_mode ? 30 : 46) * k, extra_h = 30 * k;
   const qreal gap = 28 * k;
   const qreal step = cw + gap;
   const qreal bottom = 935 * k;
@@ -3475,10 +3579,23 @@ void BigPictureWindow::DrawCoverShelf(QPainter& painter)
       painter.drawEllipse(QPointF(r.center().x(), r.bottom()), r.width() * 0.8, r.width() * 0.8);
     }
 
-    // The cartridge with its label (never box art)
-    const QRectF cart = CartridgeRect(*e.game, r);
+    // The cartridge with its label, or the box art (at its own proportions)
+    QRectF cart = CartridgeRect(*e.game, r);
+    QPixmap pix;
+    bool box = false;
+    if (BigPicturePrefs::ShowBoxArt())
+    {
+      pix = BoxArtFor(e, r.size().toSize());
+      if (!pix.isNull())
+      {
+        const QSizeF bs = QSizeF(pix.size()) / pix.devicePixelRatio();
+        cart = QRectF(r.center().x() - bs.width() / 2, r.bottom() - bs.height(), bs.width(), bs.height());
+        box = true;
+      }
+    }
     painter.setOpacity(0.72 + 0.28 * f);
-    const QPixmap pix = CartridgeFor(e, QSize(int(cw + extra_w), int(ch + extra_h)));
+    if (!box)
+      pix = CartridgeFor(e, QSize(int(cw + extra_w), int(ch + extra_h)));
     painter.drawPixmap(cart, pix, QRectF(pix.rect()));
     painter.setOpacity(1.0);
     if (m_favorites.contains(e.path))
@@ -3491,7 +3608,10 @@ void BigPictureWindow::DrawCoverShelf(QPainter& painter)
       painter.setBrush(Qt::NoBrush);
       painter.setPen(QPen(ring, 4 * k));
       const qreal grow = 9 * k * f;
-      painter.drawPath(CartridgePath(*e.game, cart.adjusted(-grow, -grow, grow, grow)));
+      if (box)
+        painter.drawRoundedRect(cart.adjusted(-grow, -grow, grow, grow), 8 * k, 8 * k);
+      else
+        painter.drawPath(CartridgePath(*e.game, cart.adjusted(-grow, -grow, grow, grow)));
     }
   }
   painter.restore();
@@ -3717,6 +3837,11 @@ void BigPictureWindow::DrawSettings(QPainter& painter, qreal top)
   const int ncat = static_cast<int>(all_cats.size());
   m_settings_cat = std::clamp(m_settings_cat, 0, ncat - 1);
 
+  if (m_pause_settings && m_quick)
+  {
+    DrawQuickSettings(painter);
+    return;
+  }
   if (m_pause_settings || m_mode == Mode::GameSettings)
   {
     QFont title = Font(true, int(48 * k), 700);
@@ -3920,14 +4045,13 @@ void BigPictureWindow::DrawSettings(QPainter& painter, qreal top)
     if (m_settings_in_items)
     {
       std::vector<std::pair<QString, QString>> right = {
-          {QStringLiteral("D-Pad-L"), QString()},
-          {QStringLiteral("D-Pad-R"), tr("Modifier")},
+          {QStringLiteral("D-Pad-LR"), tr("Modifier")},
           {QStringLiteral("A"), tr("Valider")}};
       if (m_settings_item < count && items[m_settings_item].clear)
         right.push_back({QStringLiteral("X"), tr("Effacer")});
       right.push_back({QStringLiteral("B"), tr("Catégories")});
       std::vector<std::pair<QString, QString>> left = {
-          {QStringLiteral("D-Pad-U"), QString()}, {QStringLiteral("D-Pad-D"), tr("Choisir")}};
+          {QStringLiteral("D-Pad-UD"), tr("Choisir")}};
       if (m_mode != Mode::Library && Cats().size() > 1)
       {
         left.push_back({QStringLiteral("L"), QString()});
@@ -3938,8 +4062,7 @@ void BigPictureWindow::DrawSettings(QPainter& painter, qreal top)
     else
     {
       DrawHints(painter,
-                {{QStringLiteral("D-Pad-U"), QString()},
-                 {QStringLiteral("D-Pad-D"), tr("Catégorie")}},
+                {{QStringLiteral("D-Pad-UD"), tr("Catégorie")}},
                 {{QStringLiteral("A"), tr("Ouvrir")}, {QStringLiteral("B"), tr("Retour")}});
     }
   }
@@ -4078,6 +4201,14 @@ void BigPictureWindow::DrawPause(QPainter& painter)
   shade.setAlphaF(static_cast<float>(0.72 * e));
   painter.fillRect(rect(), shade);
 
+  if (m_pause_settings && m_quick)
+  {
+    // quick settings: a panel on the right, the game stays visible
+    const QRectF panel(width() - 900 * k, 0, 900 * k, height());
+    painter.fillRect(panel, QColor(19, 17, 36, 245));
+    DrawSettings(painter, 190 * k);
+    return;
+  }
   if (m_pause_settings)
   {
     QColor deep(13, 11, 26);
@@ -5647,4 +5778,121 @@ void BigPictureWindow::DrawConsoleKey(QPainter& painter, const QString& name, co
     return;
   }
   ManetteGlyphs::Draw(painter, name, rect, ManettePad::Style::Nintendo);
+}
+
+// Quick settings of the pause menu: one list in a panel on the right, the game stays visible
+// on the left. B goes back to the pause menu, START goes back to the game.
+void BigPictureWindow::DrawQuickSettings(QPainter& painter)
+{
+  const qreal k = height() / 1080.0;
+  auto& cats = Cats();
+  if (cats.empty())
+    return;
+  m_settings_cat = 0;
+  m_settings_in_items = true;
+  const auto& items = cats[0].items;
+  const int count = static_cast<int>(items.size());
+  m_settings_item = std::clamp(m_settings_item, 0, std::max(0, count - 1));
+
+  const qreal px = width() - 860 * k, pw = 780 * k;
+  QFont label = Font(false, int(18 * k), 600);
+  label.setLetterSpacing(QFont::AbsoluteSpacing, 1.5 * k);
+  painter.setFont(label);
+  painter.setPen(ACCENT_SOFT);
+  painter.drawText(QRectF(px, 80 * k, pw, 30 * k), Qt::AlignVCenter, tr("JEU EN PAUSE"));
+  painter.setFont(Font(true, int(44 * k), 700));
+  painter.setPen(TEXT_MAIN);
+  painter.drawText(QRectF(px, 110 * k, pw, 64 * k), Qt::AlignVCenter, tr("Réglages rapides"));
+
+  const qreal top = 200 * k, row_h = 62 * k, gap = 6 * k;
+  const qreal view_h = height() - top - 260 * k;
+  const int visible = std::max(1, int(view_h / (row_h + gap)));
+  int first = std::clamp(m_settings_item - visible / 2, 0, std::max(0, count - visible));
+  for (int i = first; i < std::min(count, first + visible); ++i)
+  {
+    const BigPictureSettingItem& item = items[i];
+    const QRectF r(px, top + (i - first) * (row_h + gap), pw, row_h);
+    const bool focused = i == m_settings_item;
+    AddHitAt(r, [this, i, r](QPointF pos) {
+      if (m_settings_item != i)
+      {
+        m_settings_item = i;
+        m_audio->Play(Sound::Move);
+        return;
+      }
+      HandleAction(pos.x() > r.right() - 320 * height() / 1080.0 ?
+                       (pos.x() < r.right() - 160 * height() / 1080.0 ? Action::Left : Action::Right) :
+                       Action::Accept);
+    });
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(focused ? TEXT_MAIN : SURFACE);
+    painter.drawRoundedRect(r, 14 * k, 14 * k);
+    const QColor fg = focused ? BG : TEXT_MAIN;
+    painter.setFont(Font(false, int(21 * k), focused ? 600 : 500));
+    painter.setPen(fg);
+    const qreal right_room = item.kind == BigPictureSettingItem::Kind::Toggle ? 110 * k : 330 * k;
+    const QRectF lr = r.adjusted(24 * k, 0, -right_room, 0);
+    painter.drawText(lr, Qt::AlignVCenter,
+                     QFontMetricsF(painter.font()).elidedText(item.label, Qt::ElideRight, lr.width()));
+    if (item.kind == BigPictureSettingItem::Kind::Toggle)
+    {
+      const bool on = item.is_on && item.is_on();
+      const QRectF sw(r.right() - 24 * k - 60 * k, r.center().y() - 17 * k, 60 * k, 34 * k);
+      painter.setPen(Qt::NoPen);
+      painter.setBrush(on ? ACCENT : (focused ? QColor(200, 196, 220) : LINE));
+      painter.drawRoundedRect(sw, 17 * k, 17 * k);
+      painter.setBrush(Qt::white);
+      painter.drawEllipse(QRectF(on ? sw.right() - 30 * k : sw.left() + 4 * k, sw.top() + 4 * k,
+                                 26 * k, 26 * k));
+    }
+    else if (item.kind == BigPictureSettingItem::Kind::Choice)
+    {
+      const QRectF vr(r.right() - 24 * k - 300 * k, r.top(), 300 * k, r.height());
+      QFont vf = Font(false, int(20 * k), 600);
+      const QString v = item.value ? item.value() : QString();
+      painter.setFont(vf);
+      painter.setPen(fg);
+      painter.drawText(vr.adjusted(28 * k, 0, -28 * k, 0), Qt::AlignCenter,
+                       QFontMetricsF(vf).elidedText(v, Qt::ElideRight, vr.width() - 56 * k));
+      QPen arrow(fg, 2.5 * k, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+      painter.setPen(arrow);
+      const qreal cy = r.center().y();
+      painter.drawPolyline(QPolygonF({QPointF(vr.left() + 12 * k, cy - 8 * k),
+                                      QPointF(vr.left() + 4 * k, cy),
+                                      QPointF(vr.left() + 12 * k, cy + 8 * k)}));
+      painter.drawPolyline(QPolygonF({QPointF(vr.right() - 12 * k, cy - 8 * k),
+                                      QPointF(vr.right() - 4 * k, cy),
+                                      QPointF(vr.right() - 12 * k, cy + 8 * k)}));
+      if (item.colors)
+      {
+        const std::vector<QColor> colors = item.colors();
+        const qreal sz = 22 * k;
+        qreal x = vr.left() - 10 * k - colors.size() * (sz + 5 * k);
+        painter.setPen(QPen(QColor(255, 255, 255, 60), 1 * k));
+        for (const QColor& c : colors)
+        {
+          painter.setBrush(c);
+          painter.drawRoundedRect(QRectF(x, cy - sz / 2, sz, sz), 5 * k, 5 * k);
+          x += sz + 5 * k;
+        }
+      }
+    }
+    else
+    {
+      QPen arrow(fg, 2.5 * k, Qt::SolidLine, Qt::RoundCap);
+      painter.setPen(arrow);
+      const qreal cx = r.right() - 30 * k, cy = r.center().y();
+      painter.drawPolyline(QPolygonF({QPointF(cx - 6 * k, cy - 10 * k), QPointF(cx + 4 * k, cy),
+                                      QPointF(cx - 6 * k, cy + 10 * k)}));
+    }
+  }
+  if (m_settings_item < count && !items[m_settings_item].help.isEmpty())
+  {
+    painter.setFont(Font(false, int(19 * k), 400));
+    painter.setPen(TEXT_SOFT);
+    painter.drawText(QRectF(px, height() - 230 * k, pw, 90 * k),
+                     Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignVCenter, items[m_settings_item].help);
+  }
+  DrawHints(painter, {{QStringLiteral("D-Pad-UD"), tr("Choisir")}, {QStringLiteral("D-Pad-LR"), tr("Modifier")}},
+            {{QStringLiteral("B"), tr("Retour")}, {QStringLiteral("Start-Pause"), tr("Reprendre le jeu")}});
 }

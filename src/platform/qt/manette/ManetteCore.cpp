@@ -21,11 +21,14 @@ std::shared_ptr<CoreController> s_controller;
 ConfigController* s_config = nullptr;
 bool s_started = false;
 int s_slot = 1;
+// mGBA pauses at the end of the current frame: the menus count the request at once
+bool s_pause_wanted = false;
 }
 
 namespace ManetteCore {
 void SetController(std::shared_ptr<CoreController> controller) {
 	s_controller = std::move(controller);
+	s_pause_wanted = false;
 	if (!s_controller) {
 		s_started = false;
 	}
@@ -49,17 +52,18 @@ void SetStarted(bool started) {
 }
 
 bool CoreIsEmulationRunning() {
-	return s_controller && s_started && !s_controller->isPaused();
+	return s_controller && s_started && !s_pause_wanted && !s_controller->isPaused();
 }
 
 bool CoreIsEmulationPaused() {
-	return s_controller && s_started && s_controller->isPaused();
+	return s_controller && s_started && (s_pause_wanted || s_controller->isPaused());
 }
 
 bool CorePauseEmulation() {
 	if (!s_controller) {
 		return false;
 	}
+	s_pause_wanted = true;
 	s_controller->setPaused(true);
 	return true;
 }
@@ -68,6 +72,7 @@ bool CoreResumeEmulation() {
 	if (!s_controller) {
 		return false;
 	}
+	s_pause_wanted = false;
 	s_controller->setPaused(false);
 	return true;
 }

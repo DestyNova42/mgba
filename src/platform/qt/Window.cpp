@@ -704,6 +704,15 @@ bool Window::event(QEvent* event) {
 	if (m_manette && m_manette->IsActive() &&
 	    (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
 		QKeyEvent* key = static_cast<QKeyEvent*>(event);
+		if (key->key() == Qt::Key_F1 && !key->isAutoRepeat()) {
+			if (event->type() == QEvent::ShortcutOverride) {
+				event->accept();
+				return true;
+			}
+			if (m_manette->PauseFromHotkey()) {
+				return true;
+			}
+		}
 		if (key->key() == Qt::Key_Escape && !key->isAutoRepeat()) {
 			if (event->type() == QEvent::ShortcutOverride) {
 				event->accept();

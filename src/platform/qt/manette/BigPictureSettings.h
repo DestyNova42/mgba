@@ -131,6 +131,8 @@ bool ResumeEnabled();
 bool StartInControllerMode();
 Glyphs GetGlyphs();
 bool Cartridge3D();
+// Classic box art instead of the cartridges
+bool ShowBoxArt();
 QStringList RomDirectories();
 void SetRomDirectories(const QStringList& dirs);
 bool RecursiveScan();
