@@ -974,12 +974,12 @@ void BigPictureWindow::PollInGame()
   if (choice == 0 || choice == 1)
     open |= (pad.buttons & BTN_GUIDE) != 0;
   // Select is a button of the console: never alone in automatic mode. SteamOS keeps Guide
-  // for its own menu: both sticks pressed work everywhere.
+  // for its own menu: both sticks pressed, or START + SELECT, work everywhere.
   if (choice == 2)
     open |= (pad.buttons & BTN_BACK) != 0;
   if (choice == 0 || choice == 3)
     open |= (pad.buttons & BTN_L3) && (pad.buttons & BTN_R3);
-  if (choice == 4)
+  if (choice == 0 || choice == 4)
     open |= (pad.buttons & BTN_START) && (pad.buttons & BTN_BACK);
   if (open && !m_home_was_down)
     OpenPause();
@@ -1573,6 +1573,17 @@ void BigPictureWindow::OpenPause()
   m_poll_timer->start();
   m_anim_timer->start();
   m_audio->Play(Sound::MenuOpen);
+  // the game window can come back in front when the game pauses: stay on top
+  for (int ms : {80, 250, 600})
+  {
+    QTimer::singleShot(ms, this, [this] {
+      if (m_mode == Mode::Pause && isVisible())
+      {
+        raise();
+        activateWindow();
+      }
+    });
+  }
 }
 
 void BigPictureWindow::Resume()

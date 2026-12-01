@@ -2335,7 +2335,10 @@ void Window::setController(CoreController* controller) {
 
 #ifndef Q_OS_MAC
 	connect(m_controller.get(), &CoreController::paused, [this]() {
-		showMenu(true);
+		// mode manette: its own pause menu is on top, the menu bar would come over it
+		if (!manetteActive()) {
+			showMenu(true);
+		}
 	});
 	connect(m_controller.get(), &CoreController::unpaused, [this]() {
 		if(isFullScreen()) {

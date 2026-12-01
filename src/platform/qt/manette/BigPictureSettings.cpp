@@ -831,8 +831,8 @@ std::vector<BigPictureSettingCategory> BuildBigPictureSettings(const BigPictureS
                                 "allowOpposingDirections", false, apply));
     c.items.push_back(PrefChoice(
         Tr("Bouton du menu en jeu"),
-        Tr("Automatique : Guide / Home, ou les deux sticks enfoncés (sur SteamOS / Bazzite, "
-           "Guide ouvre le menu Steam). Select seul est aussi une touche de la console."),
+        Tr("Automatique : Guide / Home, START + SELECT, ou les deux sticks enfoncés (sur "
+           "SteamOS / Bazzite, Guide ouvre le menu Steam)."),
         QStringLiteral("menu_button"),
         {Tr("Automatique"), Tr("Guide / Home"), Tr("Select"), Tr("Les deux sticks (L3 + R3)"),
          Tr("START + SELECT")},
