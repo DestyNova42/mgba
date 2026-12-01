@@ -319,34 +319,73 @@ void DrawCubeLogo(QPainter& painter, const QPointF& c, qreal s, qreal opacity = 
 // "mGBA" in heavy slanted letters with a slight extrusion
 QString g_logo_family;  // GameCube.ttf: the lettering of the logo
 
+// "mGBA": the lowercase m does not exist in the GameCube lettering, it is drawn in its
+// style (straight stems, rounded top), followed by "GBA" in the font.
+QPainterPath WordmarkPath(const QFont& font)
+{
+  QPainterPath path;
+  const QFontMetricsF fm(font);
+  const qreal cap = fm.capHeight() > 0 ? fm.capHeight() : fm.ascent() * 0.7;
+  const qreal t = cap * 0.26, h = cap * 0.74, w = cap * 1.32, r = t * 1.1;
+  // m, baseline at y = 0
+  QPainterPath m;
+  m.moveTo(0, 0);
+  m.lineTo(0, -h + r);
+  m.quadTo(0, -h, r, -h);
+  m.lineTo(w - r, -h);
+  m.quadTo(w, -h, w, -h + r);
+  m.lineTo(w, 0);
+  m.closeSubpath();
+  const qreal cw = (w - 3 * t) / 2, cr = t * 0.45;
+  for (const qreal x0 : {t, 2 * t + cw})
+  {
+    QPainterPath counter;
+    counter.moveTo(x0, 1);
+    counter.lineTo(x0, -h + t + cr);
+    counter.quadTo(x0, -h + t, x0 + cr, -h + t);
+    counter.lineTo(x0 + cw - cr, -h + t);
+    counter.quadTo(x0 + cw, -h + t, x0 + cw, -h + t + cr);
+    counter.lineTo(x0 + cw, 1);
+    counter.closeSubpath();
+    m = m.subtracted(counter);
+  }
+  path.addPath(m);
+  path.addText(QPointF(w + cap * 0.24, 0), font, QStringLiteral("GBA"));
+  return path;
+}
+
 void DrawWordmark(QPainter& painter, const QFont& base, const QRectF& r, Qt::Alignment align,
                   const QColor& face, qreal depth, qreal opacity = 1.0)
 {
-  QFont font = base;
-  if (!g_logo_family.isEmpty())
-  {
-    font = QFont(g_logo_family);
-    font.setPixelSize(std::max(1, int(base.pixelSize() * 0.92)));
-    font.setHintingPreference(QFont::PreferNoHinting);
-  }
-  else
-  {
-    font.setItalic(true);
-    font.setWeight(QFont::Black);
-  }
   painter.save();
-  painter.setFont(font);
   painter.setOpacity(painter.opacity() * opacity);
+  painter.setRenderHint(QPainter::Antialiasing);
+  QFont font(g_logo_family.isEmpty() ? base.family() : g_logo_family);
+  font.setPixelSize(std::max(1, int(base.pixelSize() * 0.92)));
+  font.setHintingPreference(QFont::PreferNoHinting);
+  QPainterPath path = WordmarkPath(font);
+  const QRectF b = path.boundingRect();
+  qreal x = r.left() - b.left();
+  if (align & Qt::AlignHCenter)
+    x = r.center().x() - b.center().x();
+  else if (align & Qt::AlignRight)
+    x = r.right() - b.right();
+  qreal y = r.center().y() - b.center().y();
+  if (align & Qt::AlignTop)
+    y = r.top() - b.top();
+  else if (align & Qt::AlignBottom)
+    y = r.bottom() - b.bottom();
+  path.translate(x, y);
+  painter.setPen(Qt::NoPen);
   const int steps = std::max(2, int(depth));
   for (int i = steps; i >= 1; --i)
   {
     const qreal t = static_cast<qreal>(i) / steps;
-    QColor side = QColor(40, 28, 110).lighter(100 + int(40 * (1 - t)));
-    painter.setPen(side);
-    painter.drawText(r.translated(depth * t * 0.6, depth * t), align, QStringLiteral("mGBA"));
+    painter.setBrush(QColor(40, 28, 110).lighter(100 + int(40 * (1 - t))));
+    painter.drawPath(path.translated(depth * t * 0.6, depth * t));
   }
-  painter.setPen(face);
-  painter.drawText(r, align, QStringLiteral("mGBA"));
+  painter.setBrush(face);
+  painter.drawPath(path);
   painter.restore();
 }
 
