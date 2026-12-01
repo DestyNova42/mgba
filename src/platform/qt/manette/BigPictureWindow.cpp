@@ -4276,7 +4276,19 @@ void BigPictureWindow::DrawPause(QPainter& painter)
   const qreal k = height() / 1080.0;
   const qreal e = EaseOut(m_overlay_t);
 
-  // The game stays visible behind a dark veil (the window is translucent).
+  // The game stays visible behind a dark veil. Windows: the window is translucent over the
+  // real game. Elsewhere there may be no compositor (gamescope, bare X11): the paused
+  // picture is drawn here.
+#ifndef _WIN32
+  if (!m_pause_bg.isNull())
+  {
+    painter.fillRect(rect(), Qt::black);
+    const QSizeF fit = QSizeF(m_pause_bg.size()).scaled(QSizeF(size()), Qt::KeepAspectRatio);
+    painter.drawPixmap(QRectF((width() - fit.width()) / 2, (height() - fit.height()) / 2,
+                              fit.width(), fit.height()),
+                       m_pause_bg, QRectF(m_pause_bg.rect()));
+  }
+#endif
   QColor shade(9, 7, 20);
   shade.setAlphaF(static_cast<float>(0.72 * e));
   painter.fillRect(rect(), shade);
