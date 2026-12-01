@@ -5,6 +5,11 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 #include "Window.h"
 
+#include "manette/BigPictureSettings.h"
+#include "manette/BigPictureWindow.h"
+#include "manette/ManetteCore.h"
+#include "manette/ManetteRemap.h"
+
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMenuBar>
@@ -202,9 +207,13 @@ Window::Window(CoreManager* manager, ConfigController* config, int playerId, QWi
 	connect(this, &QWidget::customContextMenuRequested, [this](const QPoint& pos) {
 		m_actions.exec(mapToGlobal(pos));
 	});
+	if (m_playerId == 0) {
+		setupManette();
+	}
 }
 
 Window::~Window() {
+	delete m_manette;
 	delete m_logView;
 
 #ifdef USE_SQLITE3
@@ -689,6 +698,24 @@ void Window::scriptingOpen() {
 }
 #endif
 
+bool Window::event(QEvent* event) {
+	// Esc in a game of the controller mode: back to its menu (with a resume point)
+	if (m_manette && m_manette->IsActive() &&
+	    (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
+		QKeyEvent* key = static_cast<QKeyEvent*>(event);
+		if (key->key() == Qt::Key_Escape && !key->isAutoRepeat()) {
+			if (event->type() == QEvent::ShortcutOverride) {
+				event->accept();
+				return true;
+			}
+			if (m_manette->QuitFromHotkey()) {
+				return true;
+			}
+		}
+	}
+	return QMainWindow::event(event);
+}
+
 void Window::keyPressEvent(QKeyEvent* event) {
 	if (event->isAutoRepeat()) {
 		QWidget::keyPressEvent(event);
@@ -941,6 +968,13 @@ void Window::toggleFullScreen() {
 }
 
 void Window::gameStarted() {
+	if (m_manette) {
+		ManetteCore::SetStarted(true);
+		if (m_manette->IsActive()) {
+			// the menu fades away over the game
+			QTimer::singleShot(150, m_manette, [this]() { m_manette->OnEmulationStarted(); });
+		}
+	}
 	for (auto& action : m_gameActions) {
 		action->setEnabled(true);
 	}
@@ -1057,6 +1091,19 @@ void Window::gameStopped() {
 	m_cleanupController = std::move(m_controller);
 	detachWidget();
 	updateTitle();
+	if (m_manette) {
+		ManetteCore::SetStarted(false);
+		ManetteCore::SetController(nullptr);
+		if (m_manette->IsActive()) {
+			m_manette->OnEmulationFinished();
+			// back to the menus: the classic window waits behind
+			QTimer::singleShot(400, this, [this]() {
+				if (m_manette && m_manette->IsActive() && !m_controller) {
+					hide();
+				}
+			});
+		}
+	}
 
 	if (m_pendingClose) {
 #ifdef ENABLE_SCRIPTING
@@ -2250,6 +2297,15 @@ void Window::setController(CoreController* controller) {
 	}
 
 	m_controller = std::shared_ptr<CoreController>(controller);
+	if (m_manette) {
+		ManetteCore::SetController(m_controller);
+		connect(m_controller.get(), &CoreController::paused, m_manette, [this]() { m_manette->OnEmulationPaused(true); });
+		connect(m_controller.get(), &CoreController::unpaused, m_manette, [this]() { m_manette->OnEmulationPaused(false); });
+		connect(m_controller.get(), &CoreController::failed, m_manette, [this]() {
+			ManetteCore::SetStarted(false);
+			m_manette->OnEmulationFinished();
+		});
+	}
 	m_controller->setInputController(&m_inputController);
 	m_controller->setLogger(&m_log);
 
@@ -2465,4 +2521,194 @@ void WindowBackground::paintEvent(QPaintEvent* event) {
 	painter.fillRect(QRect(QPoint(), size()), Qt::black);
 	QRect full(clampSize(QSize(m_aspectWidth, m_aspectHeight), size(), true, false));
 	painter.drawPixmap(full, logo);
+}
+
+// ---------------------------------------------------------------- mode manette
+
+void Window::setupManette() {
+	ManetteCore::SetConfig(m_config);
+	ManetteRemap::SetInput(&m_inputController);
+	m_manette = new BigPictureWindow(nullptr);
+
+	connect(m_manette, &BigPictureWindow::LaunchRequested, this, [this](const QString& path, const QString&) {
+		launchFromManette(path);
+	});
+	connect(m_manette, &BigPictureWindow::RefreshRequested, this, [this]() {
+#ifdef USE_SQLITE3
+		const QStringList dirs = BigPicturePrefs::RomDirectories();
+		for (const QString& dir : dirs) {
+			m_libraryView->addDirectory(dir, BigPicturePrefs::RecursiveScan());
+		}
+		if (dirs.isEmpty()) {
+			pushManetteGames();
+		}
+#endif
+	});
+	connect(m_manette, &BigPictureWindow::ChooseRomDirectoryRequested, this, [this]() {
+		QString dir = GBAApp::app()->getOpenDirectoryName(m_manette, tr("Dossier des jeux"));
+		if (dir.isEmpty()) {
+			return;
+		}
+		QStringList dirs = BigPicturePrefs::RomDirectories();
+		if (!dirs.contains(dir)) {
+			dirs.append(dir);
+			BigPicturePrefs::SetRomDirectories(dirs);
+		}
+#ifdef USE_SQLITE3
+		m_libraryView->addDirectory(dir, BigPicturePrefs::RecursiveScan());
+#endif
+	});
+	connect(m_manette, &BigPictureWindow::ClassicRequested, this, [this]() {
+		m_manette->Close();
+		if (m_controller) {
+			m_controller->setPaused(false);
+		}
+		showNormal();
+		raise();
+		activateWindow();
+	});
+	connect(m_manette, &BigPictureWindow::QuitRequested, this, [this]() {
+		m_manette->Close();
+		if (m_controller) {
+			m_controller->stop();
+		}
+		close();
+		QTimer::singleShot(0, GBAApp::app(), []() {
+			for (Window* w : GBAApp::app()->windows()) {
+				w->close();
+			}
+		});
+	});
+	connect(m_manette, &BigPictureWindow::StopRequested, this, [this]() {
+		if (m_controller) {
+			m_controller->stop();
+		}
+	});
+	connect(m_manette, &BigPictureWindow::ResumeRequested, this, [this]() {
+		raise();
+		activateWindow();
+		setFocus();
+	});
+	connect(m_manette, &BigPictureWindow::ConfigChanged, this, [this]() {
+		reloadConfig();
+		if (m_display) {
+			m_display->lockAspectRatio(m_config->getOption("lockAspectRatio").toInt());
+			m_display->lockIntegerScaling(m_config->getOption("lockIntegerScaling").toInt());
+			m_display->interframeBlending(m_config->getOption("interframeBlending").toInt());
+			m_display->filter(m_config->getOption("resampleVideo").toInt());
+			m_display->showOSDMessages(m_config->getOption("showOSD", 1).toInt());
+		}
+	});
+	connect(m_manette, &BigPictureWindow::ShaderRequested, this, [this](const QString& path) {
+		if (m_shaderView) {
+			if (path.isEmpty()) {
+				m_shaderView->clearShader(true);
+			} else {
+				m_shaderView->loadShader(path, true);
+			}
+		} else {
+			m_config->setOption("shader", path);
+		}
+	});
+#ifdef USE_SQLITE3
+	connect(m_libraryView, &LibraryController::doneLoading, this, &Window::pushManetteGames);
+#endif
+	pushManetteGames();
+}
+
+bool Window::manetteActive() const {
+	return m_manette && m_manette->IsActive();
+}
+
+void Window::openManette() {
+	if (!m_manette) {
+		return;
+	}
+	pushManetteGames();
+	if (!m_controller) {
+		hide();
+	}
+	m_manette->Open();
+#ifdef USE_SQLITE3
+	// new games of the folders appear by themselves
+	static bool scanned = false;
+	if (!scanned) {
+		scanned = true;
+		for (const QString& dir : BigPicturePrefs::RomDirectories()) {
+			m_libraryView->addDirectory(dir, BigPicturePrefs::RecursiveScan());
+		}
+	}
+#endif
+}
+
+void Window::pushManetteGames() {
+	if (!m_manette) {
+		return;
+	}
+	std::vector<ManetteGame> games;
+#ifdef USE_SQLITE3
+	for (const LibraryEntry& e : m_libraryView->entries()) {
+		ManetteGame g;
+		g.file = e.fullpath.toStdString();
+		g.title = e.title.toStdString();
+		g.internal_title = QString::fromLatin1(e.internalTitle).trimmed().toStdString();
+		g.internal_code = QString::fromLatin1(e.internalCode).trimmed().toStdString();
+		g.platform = e.platform;
+		g.crc32 = e.crc32;
+#ifdef M_CORE_GB
+		g.color = e.platform == mPLATFORM_GB && e.platformModels != M_LIBRARY_MODEL_UNKNOWN &&
+		          (e.platformModels & GB_MODEL_CGB) && !(e.platformModels & GB_MODEL_DMG);
+#endif
+		const QString t = e.title.toLower();
+		g.region = t.contains("france") ? "France" : t.contains("europe") ? "Europe" :
+		           t.contains("usa") ? "USA" : t.contains("japan") ? "Japan" : "";
+		games.push_back(std::move(g));
+	}
+#endif
+	m_manette->SetGames(std::move(games));
+}
+
+void Window::launchFromManette(const QString& path) {
+	CoreController* controller = nullptr;
+	QFileInfo info(path);
+	if (info.exists()) {
+		controller = m_manager->loadGame(path);
+	} else {
+		// a game inside an archive: "<archive>/<file>"
+		QString base = info.path();
+		while (!base.isEmpty() && !QFileInfo(base).isFile() && QFileInfo(base).path() != base) {
+			base = QFileInfo(base).path();
+		}
+		if (QFileInfo(base).isFile()) {
+			VDir* archive = VDirOpenArchive(base.toUtf8().constData());
+			if (archive) {
+				const QString inner = path.mid(base.size() + 1);
+				VFile* vf = archive->openFile(archive, inner.toUtf8().constData(), O_RDONLY);
+				if (vf) {
+					VFile* copy = VFileMemChunk(nullptr, vf->size(vf));
+					uint8_t buffer[2048];
+					ssize_t read;
+					while ((read = vf->read(vf, buffer, sizeof(buffer))) > 0) {
+						copy->write(copy, buffer, read);
+					}
+					vf->close(vf);
+					copy->seek(copy, 0, SEEK_SET);
+					controller = m_manager->loadGame(copy, inner, base);
+				}
+				archive->close(archive);
+			}
+		}
+	}
+	if (!controller) {
+		if (m_manette) {
+			m_manette->OnEmulationFinished();
+		}
+		return;
+	}
+	// The game plays in the main window, fullscreen, under the menu that fades away.
+	showFullScreen();
+	setController(controller);
+	if (m_manette) {
+		m_manette->raise();
+	}
 }

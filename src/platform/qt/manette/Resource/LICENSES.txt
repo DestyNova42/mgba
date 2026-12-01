@@ -1,0 +1,5 @@
+Models/gba_cartridge.glb: "Gameboy Advance Cartridge" by Vxcl (Sketchfab), CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Textures resized for the program; the label
+is replaced at run time by the label of the selected game.
+Fonts: Inter and Space Grotesk, SIL Open Font License 1.1 (see Fonts/*-OFL.txt).
+Menu music and sounds are not included: put your own FLAC files in <data>/Manette/Sons.

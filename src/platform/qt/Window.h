@@ -44,6 +44,9 @@ class LogView;
 class OverrideView;
 class SensorView;
 class ShaderSelector;
+}
+class BigPictureWindow;
+namespace QGBA {
 class ShortcutController;
 class VideoView;
 class WindowBackground;
@@ -79,6 +82,10 @@ signals:
 
 public slots:
 	void setController(CoreController* controller);
+
+	// Mode manette (controller-friendly fullscreen interface)
+	void openManette();
+	bool manetteActive() const;
 	void selectROM();
 	void bootBIOS();
 #ifdef USE_SQLITE3
@@ -127,6 +134,7 @@ public slots:
 #endif
 
 protected:
+	virtual bool event(QEvent* event) override;
 	virtual void keyPressEvent(QKeyEvent* event) override;
 	virtual void keyReleaseEvent(QKeyEvent* event) override;
 	virtual void resizeEvent(QResizeEvent*) override;
@@ -229,6 +237,10 @@ private:
 	QPixmap m_logo{":/res/mgba-1024.png"};
 	ConfigController* m_config;
 	InputController m_inputController;
+	BigPictureWindow* m_manette = nullptr;
+	void setupManette();
+	void pushManetteGames();
+	void launchFromManette(const QString& path);
 	QList<qint64> m_frameList;
 	QElapsedTimer m_frameTimer;
 	QTimer m_fpsTimer;

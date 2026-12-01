@@ -55,6 +55,9 @@ public:
 	void selectLastBootedGame();
 
 	void addDirectory(const QString& dir, bool recursive = true);
+	// Every game of the library (mode manette)
+	QList<LibraryEntry> entries() const;
+	bool isLoading() const { return m_libraryJob > 0; }
 
 public slots:
 	void clear();

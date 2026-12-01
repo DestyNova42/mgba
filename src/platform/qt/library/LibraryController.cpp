@@ -180,6 +180,8 @@ void LibraryController::addDirectory(const QString& dir, bool recursive) {
 	// The worker thread temporarily owns the library
 	std::shared_ptr<mLibrary> library = m_library;
 	m_libraryJob = GBAApp::app()->submitWorkerJob(std::bind(&LibraryController::loadDirectory, this, dir, recursive), this, [this, library]() {
+		// the job is over (its own reset can miss when it ends before the id is stored)
+		m_libraryJob = -1;
 		refresh();
 	});
 }
@@ -191,6 +193,21 @@ void LibraryController::clear() {
 
 	mLibraryClear(m_library.get());
 	refresh();
+}
+
+QList<LibraryEntry> LibraryController::entries() const {
+	QList<LibraryEntry> out;
+	mLibraryListing listing;
+	mLibraryListingInit(&listing, 0);
+	mLibraryGetEntries(m_library.get(), &listing, 0, 0, nullptr);
+	for (size_t i = 0; i < mLibraryListingSize(&listing); i++) {
+		out.append(LibraryEntry(mLibraryListingGetConstPointer(&listing, i)));
+	}
+	for (size_t i = 0; i < mLibraryListingSize(&listing); ++i) {
+		mLibraryEntryFree(mLibraryListingGetPointer(&listing, i));
+	}
+	mLibraryListingDeinit(&listing);
+	return out;
 }
 
 void LibraryController::refresh() {

@@ -1,4 +1,4 @@
-set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -97,6 +97,15 @@ if(QT_TYPE STREQUAL STATIC_LIBRARY)
 endif()
 
 set(SOURCE_FILES
+	manette/BigPictureAudio.cpp
+	manette/BigPictureSettings.cpp
+	manette/BigPictureWindow.cpp
+	manette/Cartridge3D.cpp
+	manette/ManetteCore.cpp
+	manette/ManetteGlyphs.cpp
+	manette/ManettePad.cpp
+	manette/ManetteRemap.cpp
+	manette/ManetteSynth.cpp
 	AboutScreen.cpp
 	AbstractUpdater.cpp
 	Action.cpp
@@ -321,10 +330,11 @@ if(ENABLE_SCRIPTING)
 endif()
 
 if(TARGET Qt6::Core)
-	qt_add_resources(RESOURCES resources.qrc)
+	qt_add_resources(RESOURCES resources.qrc manette/Manette.qrc)
 else()
-	qt5_add_resources(RESOURCES resources.qrc)
+	qt5_add_resources(RESOURCES resources.qrc manette/Manette.qrc)
 endif()
+add_definitions(-DMGBA_MANETTE)
 
 if(BUILD_UPDATER)
 	if(DEFINED CMAKE_CONFIGURATION_TYPES)

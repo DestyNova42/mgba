@@ -1,0 +1,154 @@
+name: Mode manette (GBA)
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: manette
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: hendrikmuhs/ccache-action@v1.2.23
+        with:
+          key: manette-linux
+      - name: Install packages
+        run: |
+          sudo apt-get -y update
+          sudo apt-get -y install cmake ninja-build pkg-config build-essential git \
+            qt6-base-dev qt6-base-dev-tools qt6-multimedia-dev qt6-tools-dev qt6-tools-dev-tools \
+            qt6-l10n-tools libqt6opengl6-dev libgl1-mesa-dev libegl1-mesa-dev libepoxy-dev \
+            libzip-dev zipcmp zipmerge ziptool zlib1g-dev libpng-dev libsqlite3-dev libelf-dev \
+            liblua5.4-dev libfreetype6-dev libasound2-dev libpulse-dev libx11-dev libxext-dev \
+            libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libdrm-dev libgbm-dev libdbus-1-dev libudev-dev libwayland-dev \
+            wayland-protocols libdecor-0-dev file desktop-file-utils fuse libfuse2t64 \
+            qt6-wayland libqt6svg6
+      - name: Build SDL3
+        run: |
+          git clone https://github.com/libsdl-org/SDL.git ../SDL3 -b release-3.4.10 --depth=1
+          cmake -S ../SDL3 -B ../SDL3/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib/x86_64-linux-gnu \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          cmake --build ../SDL3/build
+          sudo cmake --install ../SDL3/build
+      - name: Build mGBA
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
+            -DSDL_VERSION=3 -DUSE_FFMPEG=OFF -DUSE_DISCORD_RPC=OFF -DBUILD_SDL=ON -DBUILD_QT=ON \
+            -DBUILD_UPDATER=OFF -DDATADIR=../share/mgba \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build
+          DESTDIR="$PWD/AppDir" cmake --install build --strip
+          # the program looks in <bin>/../share/mgba
+          mkdir -p AppDir/usr/share
+          mv AppDir/share/mgba AppDir/usr/share/mgba
+          rmdir AppDir/share 2>/dev/null || cp -rn AppDir/share/. AppDir/usr/share/ && rm -rf AppDir/share
+      - name: Create AppImage
+        run: |
+          set -ex
+          # data next to the program: <AppDir>/usr/bin/../share/mgba
+          sed -i 's#Exec=.*#Exec=mgba-qt#' AppDir/usr/share/applications/io.mgba.mGBA.desktop
+          curl -fsSL -o linuxdeploy https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          curl -fsSL -o linuxdeploy-plugin-qt https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy linuxdeploy-plugin-qt
+          export APPIMAGE_EXTRACT_AND_RUN=1 QMAKE=/usr/lib/qt6/bin/qmake
+          export EXTRA_QT_PLUGINS="waylandcompositor;multimedia"
+          export LDAI_OUTPUT=mGBA-Manette-x86_64.AppImage
+          ./linuxdeploy --appdir AppDir --plugin qt --output appimage \
+            -d AppDir/usr/share/applications/io.mgba.mGBA.desktop \
+            -i AppDir/usr/share/icons/hicolor/256x256/apps/io.mgba.mGBA.png
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: mGBA-Manette-x86_64.AppImage
+
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: msys2/setup-msys2@v2
+        with:
+          update: true
+          msystem: ucrt64
+          install: >-
+            git
+            zip
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-ccache
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-translations
+            mingw-w64-ucrt-x86_64-sdl3
+            mingw-w64-ucrt-x86_64-libzip
+            mingw-w64-ucrt-x86_64-libpng
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-libepoxy
+            mingw-w64-ucrt-x86_64-lua
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-xz
+      - name: Build mGBA
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_VERSION=3 -DUSE_FFMPEG=OFF -DUSE_DISCORD_RPC=OFF -DBUILD_SDL=ON -DBUILD_QT=ON \
+            -DBUILD_UPDATER=OFF -DCMAKE_INSTALL_PREFIX="$PWD/out"
+          cmake --build build
+          cmake --install build --strip
+      - name: Bundle
+        shell: msys2 {0}
+        run: |
+          set -e
+          cd out
+          exe=$(find . -iname 'mgba.exe' | head -1)
+          dir=$(dirname "$exe")
+          windeployqt6 --release --no-translations --no-compiler-runtime "$exe" || windeployqt-qt6 --release --no-translations "$exe"
+          # every DLL the program needs from MSYS2
+          for i in 1 2 3; do
+            for f in "$dir"/*.exe "$dir"/*.dll "$dir"/*/*.dll; do
+              ldd "$f" 2>/dev/null | awk '/ucrt64/ {print $3}' | while read -r dll; do
+                cp -n "$dll" "$dir"/ || true
+              done
+            done
+          done
+          touch "$dir/portable.ini"
+          (cd "$dir" && zip -qr "$GITHUB_WORKSPACE/mGBA-Manette-Windows.zip" .)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: mGBA-Manette-Windows.zip
+
+  publish:
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -e
+          cp artifacts/linux/mGBA-Manette-x86_64.AppImage .
+          cp artifacts/windows/mGBA-Manette-Windows.zip .
+          gh release delete manette-latest --yes --cleanup-tag || true
+          gh release create manette-latest mGBA-Manette-x86_64.AppImage mGBA-Manette-Windows.zip \
+            --target "${{ github.sha }}" --title "Mode manette ${{ github.sha }}" --latest \
+            --notes "mGBA mode manette - build ${{ github.sha }}"

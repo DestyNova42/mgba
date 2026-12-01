@@ -33,11 +33,12 @@ public slots:
 	void refreshShaders();
 	void clear();
 	void revert();
+	// public for the mode manette
+	void loadShader(const QString& path, bool saveToSettings = false);
+	void clearShader(bool saveToSettings = false);
 
 private slots:
 	void selectShader();
-	void loadShader(const QString& path, bool saveToSettings = false);
-	void clearShader(bool saveToSettings = false);
 	void buttonPressed(QAbstractButton*);
 
 signals:

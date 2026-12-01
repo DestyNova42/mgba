@@ -10,6 +10,7 @@
 #include "ConfigController.h"
 #include "GBAApp.h"
 #include "Window.h"
+#include "manette/BigPictureSettings.h"
 
 #include <mgba/core/version.h>
 #include <mgba/gba/interface.h>
@@ -140,6 +141,10 @@ int main(int argc, char* argv[]) {
 
 	Window* w = application.newWindow();
 	w->argumentsPassed();
+	// Mode manette at start (unless a game was given on the command line)
+	if (w && BigPicturePrefs::StartInControllerMode() && configController.fileNames().isEmpty()) {
+		w->openManette();
+	}
 
 	application.initMultiplayer();
 
