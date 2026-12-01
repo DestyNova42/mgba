@@ -106,11 +106,12 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DSDL_VERSION=3 -DUSE_FFMPEG=OFF -DUSE_DISCORD_RPC=OFF -DBUILD_SDL=ON -DBUILD_QT=ON \
-            -DBUILD_UPDATER=OFF -DCMAKE_INSTALL_PREFIX="$PWD/out"
+            -DBUILD_UPDATER=OFF -DBUILD_SHARED=OFF -DBUILD_STATIC=ON \
+            -DCMAKE_INSTALL_PREFIX="$PWD/out"
           cmake --build build
           cmake --install build --strip
           # unstripped program, to read crash addresses
-          mkdir -p symbols && cp build/qt/mGBA.exe build/libmgba.dll symbols/ 2>/dev/null || find build -maxdepth 3 \( -iname 'mGBA.exe' -o -iname 'libmgba.dll' \) -exec cp {} symbols/ \;
+          mkdir -p symbols && find build -maxdepth 3 -iname 'mGBA.exe' -exec cp {} symbols/ \;
           (cd symbols && zip -q "$GITHUB_WORKSPACE/mGBA-Manette-Windows-symboles.zip" *)
       - name: Bundle
         shell: msys2 {0}
