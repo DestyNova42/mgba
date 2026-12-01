@@ -13,6 +13,7 @@
 #include "ManetteCore.h"
 #include "ManetteGlyphs.h"
 #include "ManetteRemap.h"
+#include "ManetteTrace.h"
 
 #include <algorithm>
 #include <cctype>
@@ -381,7 +382,9 @@ BigPictureWindow::BigPictureWindow(QWidget* parent) : QWidget(parent)
   m_cursor_timer->setInterval(2500);
   connect(m_cursor_timer, &QTimer::timeout, this, [this] { setCursor(Qt::BlankCursor); });
 
+  ManetteTrace::Write("mode manette : manettes (SDL)");
   ManettePad::Init();
+  ManetteTrace::Write("mode manette : manettes pretes");
 
   m_cartridge = std::make_unique<Cartridge3D>();
 
@@ -398,7 +401,9 @@ BigPictureWindow::BigPictureWindow(QWidget* parent) : QWidget(parent)
       ManetteQSettings().value(QStringLiteral("favorites")).toStringList();
   m_favorites = QSet<QString>(favorites.begin(), favorites.end());
 
+  ManetteTrace::Write("mode manette : son");
   m_audio = std::make_unique<BigPictureAudio>();
+  ManetteTrace::Write("mode manette : son pret");
 
   BigPictureSettingsHost host;
   host.open_classic = [this] { QTimer::singleShot(0, this, [this] { emit ClassicRequested(); }); };

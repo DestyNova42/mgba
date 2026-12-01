@@ -11,6 +11,7 @@
 #include "GBAApp.h"
 #include "Window.h"
 #include "manette/BigPictureSettings.h"
+#include "manette/ManetteTrace.h"
 
 #include <mgba/core/version.h>
 #include <mgba/gba/interface.h>
@@ -63,6 +64,7 @@ extern "C" __declspec (dllexport) DWORD NoHotPatch = 0x1;
 using namespace QGBA;
 
 int main(int argc, char* argv[]) {
+	ManetteTrace::Start();
 #ifdef Q_OS_WIN
 	AttachConsole(ATTACH_PARENT_PROCESS);
 #endif
@@ -73,6 +75,7 @@ int main(int argc, char* argv[]) {
 #endif
 
 	ConfigController configController;
+	ManetteTrace::Write("configuration chargee");
 
 	QLocale locale;
 	if (!configController.getQtOption("language").isNull()) {
@@ -109,7 +112,9 @@ int main(int argc, char* argv[]) {
 	QSurfaceFormat::setDefaultFormat(format);
 #endif
 
+	ManetteTrace::Write("creation de l'application Qt");
 	GBAApp application(argc, argv, &configController);
+	ManetteTrace::Write("application Qt creee");
 
 #ifndef Q_OS_MAC
 	QApplication::setWindowIcon(QIcon(":/res/mgba-256.png"));
@@ -139,16 +144,22 @@ int main(int argc, char* argv[]) {
 		application.installTranslator(&langTranslator);
 	}
 
+	ManetteTrace::Write("creation de la fenetre");
 	Window* w = application.newWindow();
+	ManetteTrace::Write("fenetre creee");
 	w->argumentsPassed();
 	// Mode manette at start (unless a game was given on the command line)
 	if (w && BigPicturePrefs::StartInControllerMode() && configController.fileNames().isEmpty()) {
+		ManetteTrace::Write("ouverture du mode manette");
 		w->openManette();
+		ManetteTrace::Write("mode manette ouvert");
 	}
 
 	application.initMultiplayer();
 
+	ManetteTrace::Write("boucle principale");
 	int ret = application.exec();
+	ManetteTrace::Write("fin normale");
 	if (ret != 0) {
 		return ret;
 	}

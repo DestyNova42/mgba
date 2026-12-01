@@ -9,6 +9,7 @@
 #include "manette/BigPictureWindow.h"
 #include "manette/ManetteCore.h"
 #include "manette/ManetteRemap.h"
+#include "manette/ManetteTrace.h"
 
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -2526,9 +2527,11 @@ void WindowBackground::paintEvent(QPaintEvent* event) {
 // ---------------------------------------------------------------- mode manette
 
 void Window::setupManette() {
+	ManetteTrace::Write("mode manette : preparation");
 	ManetteCore::SetConfig(m_config);
 	ManetteRemap::SetInput(&m_inputController);
 	m_manette = new BigPictureWindow(nullptr);
+	ManetteTrace::Write("mode manette : fenetre prete");
 
 	connect(m_manette, &BigPictureWindow::LaunchRequested, this, [this](const QString& path, const QString&) {
 		launchFromManette(path);
